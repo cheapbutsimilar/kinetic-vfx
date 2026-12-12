@@ -47,9 +47,12 @@ try {
   await flow.waitFor();
   await settle();
   const full = (await flow.boundingBox()).width;
-  for (const mode of ['Split View', 'Backdrop', 'Graph Only']) {
+  // 첫 진입 기본 프리뷰 모드는 Backdrop — Tab 순환은 Graph Only → Split View → Backdrop
+  const modeButton = page.getByTitle('Output preview (Tab)');
+  await modeButton.filter({ hasText: 'Backdrop' }).waitFor();
+  for (const mode of ['Graph Only', 'Split View', 'Backdrop']) {
     await page.keyboard.press('Tab');
-    await page.getByTitle('Output preview (Tab)').filter({ hasText: mode }).waitFor();
+    await modeButton.filter({ hasText: mode }).waitFor();
     await settle();
     const width = (await flow.boundingBox()).width;
     assert.ok(Math.abs(width - full / (mode === 'Split View' ? 2 : 1)) <= 1);
@@ -83,6 +86,20 @@ try {
   await search.blur();
   await page.keyboard.press('r');
   await checkLayout();
+  // Auto Arrange(R)는 노드 좌표만 정리하고 사용자의 줌/패닝 뷰포트는 그대로 둔다. Fit(F)만 화면을 맞춘다.
+  const view = () => page.evaluate(() => {
+    const vp = window.__fractFlow.vp;
+    return { x: vp.x, y: vp.y, z: vp.z };
+  });
+  await page.evaluate(() => window.__fractFlow.vp.set(-320, -180, 0.62));
+  const kept = await view();
+  await dirty();
+  await page.keyboard.press('r');
+  await checkLayout();
+  assert.deepEqual(await view(), kept);
+  await page.keyboard.press('f');
+  await settle();
+  assert.notDeepEqual(await view(), kept);
   await dirty();
   await page.evaluate(() => window.__fract.store.getState().applyLook('luminous-ascii'));
   await checkLayout();
