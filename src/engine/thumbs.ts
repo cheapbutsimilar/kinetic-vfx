@@ -51,7 +51,15 @@ export async function generateThumbs(): Promise<void> {
   const an = analyze(img);
   const gray = toGray(img);
   r.resize(w, h);
-  r.setSource(src, w, h, { video: false, hasAlpha: an.hasAlpha, bgLuma: an.bgLuma, fgLuma: an.fgLuma });
+  // loLuma/hiLuma 를 넘겨야 자동 레벨(ASCII·LEGO)이 본 화면과 같은 기준으로 동작한다
+  r.setSource(src, w, h, {
+    video: false,
+    hasAlpha: an.hasAlpha,
+    bgLuma: an.bgLuma,
+    fgLuma: an.fgLuma,
+    loLuma: an.loLuma,
+    hiLuma: an.hiLuma,
+  });
   const tracker = new Tracker();
   const out: Record<string, string> = {};
   let i = 0;
