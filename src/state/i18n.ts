@@ -169,8 +169,8 @@ const DICT: Record<string, string> = {
   'Before / After 비교': 'Before / After compare',
   'Audio / Motion 패널': 'Audio / Motion panel',
   '전체 효과 켜기/끄기': 'Master effect on/off',
-  'FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다.':
-    'FRACT — 100% client-side WebGL2. Uploaded files never leave the browser. All 34 built-in samples are original images generated for FRACT.',
+  'FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플 34장과 영상 4편은 FRACT 용으로 생성한 오리지널입니다.':
+    'FRACT — 100% client-side WebGL2. Uploaded files never leave the browser. The 34 built-in images and 4 sample clips are originals generated for FRACT.',
 
   // ── ExportPopover ───────────────────────────────────────────────────
   '길이 (초)': 'Length (sec)',

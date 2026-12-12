@@ -1,7 +1,7 @@
 import { ArrowLeftRight, GripVertical, PanelLeftOpen, Pin, Sparkles, Split, Upload } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { engine } from '../engine/engine';
-import { SAMPLES } from '../state/presets';
+import { SAMPLES, SAMPLE_IMAGES, SAMPLE_VIDEOS, sampleThumb } from '../state/presets';
 import { onFrame, runtime } from '../state/runtime';
 import { useStore, useT } from '../state/store';
 import { inspire, loadSample, MEDIA_ACCEPT, pickFiles } from './actions';
@@ -23,6 +23,8 @@ export function CanvasHost({ className }: { className?: string }) {
 
 function DropZone() {
   const t = useT();
+  // 드롭존 샘플 레일: 대표 이미지 4장 + 영상 4편(포스터 썸네일)
+  const rail = [...SAMPLE_IMAGES.slice(0, 4), ...SAMPLE_VIDEOS];
   return (
     <div className="absolute inset-0 grid place-items-center p-8">
       <div className="flex w-full max-w-[460px] flex-col items-center rounded-2xl border border-dashed border-line2 px-8 py-12 text-center">
@@ -48,20 +50,20 @@ function DropZone() {
           </Btn>
         </div>
         <div className="mt-8 flex gap-2" aria-label={t('샘플 이미지')}>
-          {SAMPLES.slice(0, 6).map((s, i) => (
+          {rail.map((s) => (
             <button
               key={s.file}
               type="button"
               title={s.title}
               aria-label={t('샘플: {a}').replace('{a}', s.title)}
-              onClick={() => void loadSample(i)}
+              onClick={() => void loadSample(SAMPLES.indexOf(s))}
               className="h-12 w-12 overflow-hidden rounded-lg border border-line opacity-70 transition hover:border-line2 hover:opacity-100"
             >
-              <img src={`./samples/thumbs/${s.file}`} alt="" draggable={false} className="h-full w-full object-cover" />
+              <img src={sampleThumb(s.file)} alt="" draggable={false} className="h-full w-full object-cover" />
             </button>
           ))}
         </div>
-        <p className="mt-3 font-mono text-[10px] tracking-wide text-fg3">34 FRACT ORIGINALS · AI-GENERATED</p>
+        <p className="mt-3 font-mono text-[10px] tracking-wide text-fg3">34 ORIGINALS · 4 MOTION SAMPLES · AI-GENERATED</p>
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ import { ZERO_SIGNALS } from './mods';
 import { Renderer } from './renderer';
 import { toGray, Tracker } from './tracker';
 
-const THUMB_SIDE = 240;
+const THUMB_SIDE = 480;
 let renderer: Renderer | null = null;
 let token = 0;
 let fallback: HTMLCanvasElement | null = null;

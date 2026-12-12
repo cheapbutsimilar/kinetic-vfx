@@ -1,10 +1,26 @@
 # Sample image credits
 
-`Inspire` 와 샘플 피커가 쓰는 기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다.
+`Inspire` 와 샘플 피커가 쓰는 기본 샘플 34장은 FRACT 용으로 생성한 오리지널 이미지입니다.
 (Midjourney 등 이미지 생성 모델로 제작 — NASA·The Met 퍼블릭 도메인 세트를 대체)
 
 웹 배포용으로 긴 변 1440px 이하 JPEG(quality 86, progressive)로 리사이즈했고,
 샘플 피커용 썸네일은 `thumbs/` 에 200×200 중앙 크롭(quality 84)으로 넣었습니다.
+
+## 샘플 영상 4편
+
+`v1`~`v4` 는 FRACT 스테이지용으로 만든 무음 루프 클립입니다. 오디오 트랙을 빼고(`-an`)
+H.264 High · `yuv420p` · CRF 24 · `+faststart` · 긴 변 1280px 이하로 인코딩해 브라우저에서
+바로 루프 재생됩니다. 첫 화면(진입 샘플)은 `v4-prism-burst.mp4` 이고, `Inspire` 는
+이미지 → 영상 → 이미지 → 영상 순서로 돌립니다.
+
+| # | File | Title | 크기 · 길이 |
+| --- | --- | --- | --- |
+| v1 | `v1-drift-tokyo.mp4` | Drift · Tokyo | 1280×720 · 10.0s |
+| v2 | `v2-shrine-corridor.mp4` | Shrine Corridor | 1280×548 · 10.0s |
+| v3 | `v3-cyber-visor.mp4` | Cyber Visor | 928×1232 · 25.5s |
+| v4 | `v4-prism-burst.mp4` | Prism Burst | 1280×720 · 6.2s (진입 기본) |
+
+## 이미지 34장
 
 | # | File | Title |
 | --- | --- | --- |

@@ -48,12 +48,14 @@ export const LOOKS: LookSpec[] = [
     name: 'Luminous ASCII',
     cat: 'signature',
     signature: true,
-    sample: '13-matrix-rain.jpg',
+    sample: 'v4-prism-burst.mp4',
     tags: ['ascii', 'bloom', 'glow', 'blend', 'original', 'screen', '아스키', '글로우', '시그니처'],
     nodes: [
-      { shader: 'ascii', p: { charset: 0, colorMode: 0, cell: 8, contrast: 1.45, bright: 0.06, gamma: 0.9, backdrop: 0.08, pulse: 0.3 } },
-      { shader: 'bloom', p: { mode: 0, threshold: 0.42, knee: 0.6, radius: 14, intensity: 1.1, halo: 0.85, saturation: 1.3, tintAmt: 0.22, pulse: 0.3 }, c: { tint: '#cfe6ff' } },
+      // 사용자가 직접 다듬은 값: 셀을 키우고 밝기를 내려 글리프가 화면을 덮지 않게 한 결
+      { shader: 'ascii', p: { charset: 0, colorMode: 0, cell: 8, contrast: 0.95, bright: -0.34, gamma: 0.9, autolevel: 1, rain: 0.32, backdrop: 0.08, pulse: 0.3 } },
+      { shader: 'bloom', p: { mode: 0, threshold: 0.52, knee: 0.6, radius: 14, intensity: 0.9, halo: 0.72, saturation: 1.25, tintAmt: 0.2, pulse: 0.3 }, c: { tint: '#cfe6ff' } },
       { shader: 'blend', p: { layer: 0, mode: 2, opacity: 0.55, maskMode: 0, pulse: 0.15 } },
+      { shader: 'chroma', p: { mode: 0, amount: 0.45, k1: 0.18, k2: 0.04, zoom: 0.85, samples: 8, vignette: 0.35, pulse: 0.4 } },
     ],
   },
   {
@@ -64,8 +66,8 @@ export const LOOKS: LookSpec[] = [
     sample: '15-voxel-head.jpg',
     tags: ['lego', 'brick', 'stud', 'toy', 'palette', '레고', '벽돌', '장난감', '시그니처'],
     nodes: [
-      { shader: 'lego', p: { stud: 24, brick: 2, stagger: 1, seam: 0.45, relief: 1.25, angle: 130, gloss: 0.65, palette: 1, saturate: 0.5, contrast: 1.3, pulse: 0.25 } },
-      { shader: 'bloom', p: { threshold: 0.62, intensity: 0.7, radius: 10, halo: 0.4, saturation: 1.3 } },
+      { shader: 'lego', p: { stud: 24, brick: 2, stagger: 1, seam: 0.28, relief: 1.2, angle: 130, gloss: 0.6, palette: 1, saturate: 0.62, contrast: 1.1, pulse: 0.25 } },
+      { shader: 'bloom', p: { threshold: 0.68, intensity: 0.55, radius: 10, halo: 0.35, saturation: 1.25 } },
     ],
   },
   {
@@ -136,7 +138,7 @@ export const LOOKS: LookSpec[] = [
     name: 'Barcode Drift',
     cat: 'stretch',
     tags: ['horizontal', 'mono', 'threshold', 'barcode', '바코드'],
-    nodes: ['stretch', { shader: 'threshold', p: { tones: 0, t1: 0.42, soft: 0.02, grain: 0.2 }, c: { colA: '#060606', colC: '#f2f2ee' } }],
+    nodes: ['stretch', { shader: 'threshold', p: { tones: 0, t1: 0.48, soft: 0.16, grain: 0.18 }, c: { colA: '#0b0b0d', colC: '#e8e6df' } }],
     stretch: { complexity: 0.7, density: 0.75, strength: 100, balance: 0, offset: 35, motion: 0.85 },
   },
   {
@@ -183,8 +185,8 @@ export const LOOKS: LookSpec[] = [
     name: 'Heat Seeker',
     cat: 'track',
     tags: ['hud', 'thermal', '열화상'],
-    nodes: [{ shader: 'thermal', p: { contour: 0.3, trail: 0.92 } }, 'hud'],
-    hud: { shape: 'cross', link: 'bolt', color: '#ffffff', glow: 1, threshold: 0.6 },
+    nodes: [{ shader: 'thermal', p: { gain: 1.05, trail: 0.62, contour: 0.32, noise: 0.16 } }, 'hud'],
+    hud: { shape: 'cross', link: 'bolt', color: '#ffd7a1', glow: 0.8, threshold: 0.6 },
   },
   {
     id: 'ghost-protocol',
@@ -200,7 +202,7 @@ export const LOOKS: LookSpec[] = [
     cat: 'track',
     tags: ['hud', 'ascii', 'glyph', 'terminal', '아스키', '터미널'],
     nodes: [
-      { shader: 'ascii', p: { charset: 0, colorMode: 1, cell: 9, contrast: 1.6, backdrop: 0.05 }, c: { ink: '#cfd6c4', paper: '#050607' } },
+      { shader: 'ascii', p: { charset: 0, colorMode: 1, cell: 9, contrast: 1.6, bright: 0, backdrop: 0.05 }, c: { ink: '#cfd6c4', paper: '#050607' } },
       'hud',
     ],
     hud: { shape: 'rect', link: 'line', color: '#d7ff3e', glow: 0.5, showConf: true, textScale: 1.1 },
@@ -289,7 +291,7 @@ export const LOOKS: LookSpec[] = [
     name: 'ASCII Terminal',
     cat: 'print',
     tags: ['ascii', 'glyph', 'text', 'terminal', 'mono', '아스키', '문자'],
-    nodes: [{ shader: 'ascii', p: { charset: 0, colorMode: 1, cell: 10, contrast: 1.55, gamma: 0.85, backdrop: 0.08 }, c: { ink: '#e9efdc', paper: '#060708' } }],
+    nodes: [{ shader: 'ascii', p: { charset: 0, colorMode: 1, cell: 10, contrast: 1.55, bright: 0, gamma: 0.85, backdrop: 0.08 }, c: { ink: '#e9efdc', paper: '#060708' } }],
   },
   {
     id: 'matrix-rain',
@@ -306,7 +308,7 @@ export const LOOKS: LookSpec[] = [
     name: 'Glyph Mosaic',
     cat: 'print',
     tags: ['ascii', 'blocks', 'glyph', 'color', 'mosaic', '아스키', '블록'],
-    nodes: [{ shader: 'ascii', p: { charset: 1, colorMode: 0, cell: 14, contrast: 1.25, backdrop: 0.35 } }],
+    nodes: [{ shader: 'ascii', p: { charset: 1, colorMode: 0, cell: 14, contrast: 1.25, bright: 0, backdrop: 0.35 } }],
   },
   {
     id: 'binary-ghost',
@@ -314,7 +316,7 @@ export const LOOKS: LookSpec[] = [
     cat: 'print',
     tags: ['ascii', 'binary', '0/1', 'code', 'blue', '아스키', '바이너리'],
     nodes: [
-      { shader: 'ascii', p: { charset: 2, colorMode: 1, cell: 8, contrast: 1.7, gamma: 1.1, backdrop: 0.2 }, c: { ink: '#8fd3ff', paper: '#020617' } },
+      { shader: 'ascii', p: { charset: 2, colorMode: 1, cell: 8, contrast: 1.7, bright: 0, gamma: 1.1, backdrop: 0.2 }, c: { ink: '#8fd3ff', paper: '#020617' } },
       { shader: 'bloom', p: { threshold: 0.35, intensity: 1.3, radius: 10, halo: 0.8 }, c: { tint: '#6fb4ff' } },
     ],
   },
@@ -577,7 +579,7 @@ export const LOOKS: LookSpec[] = [
     tags: ['ascii', 'stretch', 'typo', 'grid', '아스키'],
     nodes: [
       'stretch',
-      { shader: 'ascii', p: { charset: 0, colorMode: 0, cell: 11, contrast: 1.4, backdrop: 0.12 } },
+      { shader: 'ascii', p: { charset: 0, colorMode: 0, cell: 11, contrast: 1.4, bright: 0, backdrop: 0.12 } },
       'typo',
     ],
     stretch: { complexity: 0.6, density: 0.45, strength: 85, balance: 70, motion: 0.4 },

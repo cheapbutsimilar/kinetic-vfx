@@ -632,7 +632,7 @@ export function OutputPanel() {
       <Section title="About">
         <p className="text-[11.5px] leading-relaxed text-fg3">
           {t(
-            'FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다.',
+            'FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플 34장과 영상 4편은 FRACT 용으로 생성한 오리지널입니다.',
           )}
         </p>
       </Section>

@@ -177,7 +177,17 @@ export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {
   });
 }
 
-export const SAMPLES: { file: string; title: string }[] = [
+export interface Sample {
+  file: string;
+  title: string;
+  /** 생략하면 이미지 — 샘플 영상은 'video' (오디오 트랙 없이 인코딩된 무음 루프) */
+  kind?: 'image' | 'video';
+}
+
+/** 샘플 썸네일 경로 — public/samples/thumbs/<이름>.jpg (이미지·영상 공통) */
+export const sampleThumb = (file: string): string => `./samples/thumbs/${file.replace(/\.[^.]+$/, '.jpg')}`;
+
+export const SAMPLES: Sample[] = [
   { file: '01-pink-field.jpg', title: 'Pink Field' },
   { file: '02-white-road.jpg', title: 'White Road' },
   { file: '03-electric-state.jpg', title: 'Electric State' },
@@ -212,4 +222,12 @@ export const SAMPLES: { file: string; title: string }[] = [
   { file: '32-fire-ridge.jpg', title: 'Fire Ridge' },
   { file: '33-streetwear-ink.jpg', title: 'Streetwear Ink' },
   { file: '34-valorant-sky.jpg', title: 'Valorant Sky' },
+  // ── 샘플 영상 (무음 · 루프 · H.264) — 이미지 34장 뒤에 붙인다 ──
+  { file: 'v1-drift-tokyo.mp4', title: 'Drift · Tokyo', kind: 'video' },
+  { file: 'v2-shrine-corridor.mp4', title: 'Shrine Corridor', kind: 'video' },
+  { file: 'v3-cyber-visor.mp4', title: 'Cyber Visor', kind: 'video' },
+  { file: 'v4-prism-burst.mp4', title: 'Prism Burst', kind: 'video' },
 ];
+
+export const SAMPLE_IMAGES: Sample[] = SAMPLES.filter((s) => s.kind !== 'video');
+export const SAMPLE_VIDEOS: Sample[] = SAMPLES.filter((s) => s.kind === 'video');

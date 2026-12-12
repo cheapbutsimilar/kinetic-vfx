@@ -155,10 +155,10 @@ class Engine {
   }
 
   // ── 소스 ────────────────────────────────────────────────────────────
-  async loadFile(file: File): Promise<void> {
+  async loadFile(file: File, opts?: { muted?: boolean }): Promise<void> {
     const ui = useStore.getState();
     try {
-      if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) await this.loadVideo(file);
+      if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) await this.loadVideo(file, opts);
       else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|gif)$/i.test(file.name)) await this.loadImage(file, file.name);
       else if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)$/i.test(file.name)) await this.loadAudio(file);
       else ui.notify(tr('지원하지 않는 파일 형식입니다 (PNG · JPG · MP4 · WebM · MP3 · WAV)', ui.lang));
@@ -168,11 +168,16 @@ class Engine {
     }
   }
 
-  async loadUrl(url: string, name: string): Promise<void> {
+  /** URL(퍼블릭 샘플) 로드 — 확장자/ MIME 으로 이미지·영상을 가려 받는다 */
+  async loadUrl(url: string, name: string, opts?: { muted?: boolean }): Promise<void> {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`fetch ${url} ${res.status}`);
     const blob = await res.blob();
-    await this.loadImage(blob, name);
+    const path = url.split('?')[0].split('#')[0];
+    const base = path.slice(path.lastIndexOf('/') + 1) || name;
+    const video = blob.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(base) || /\.(mp4|webm|mov|m4v)$/i.test(name);
+    if (video) await this.loadVideo(new File([blob], base, { type: blob.type || 'video/mp4' }), opts);
+    else await this.loadImage(blob, name);
   }
 
   private releaseSource(): void {
@@ -213,11 +218,13 @@ class Engine {
     this.afterSource({ id: ++sourceSeq, kind: 'image', name, w: bmp.width, h: bmp.height, duration: 0, hasAlpha });
   }
 
-  private async loadVideo(file: File): Promise<void> {
+  private async loadVideo(file: File, opts?: { muted?: boolean }): Promise<void> {
     const url = URL.createObjectURL(file);
     const v = document.createElement('video');
     v.src = url;
     v.loop = true;
+    // 샘플 영상은 오디오 트랙이 없고, 무음으로 두어야 자동재생 정책에 막히지 않는다
+    v.muted = opts?.muted ?? false;
     v.playsInline = true;
     v.preload = 'auto';
     v.crossOrigin = 'anonymous';
