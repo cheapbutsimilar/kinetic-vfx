@@ -93,6 +93,10 @@ export default function App() {
   // 썸네일은 소스가 바뀔 때만 한 번 생성한다.
   useEffect(() => {
     void generateThumbs();
+    // 영상은 로드 직후 프레임이 어두울 수 있다 — 잠깐 재생된 뒤 한 번 더 그려 사이드바가 실제 화면을 닮게 한다
+    if (useStore.getState().source?.kind !== 'video') return;
+    const again = window.setTimeout(() => void generateThumbs(), 1200);
+    return () => window.clearTimeout(again);
   }, [sourceId]);
 
   useEffect(() => {
