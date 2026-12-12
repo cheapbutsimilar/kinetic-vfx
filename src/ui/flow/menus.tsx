@@ -56,9 +56,9 @@ export function addNodeItems(pos: NodePos, env: MenuEnv): MenuItem[] {
 
 export function canvasMenu(pos: NodePos, env: MenuEnv): MenuItem[] {
   return [
-    { key: 'add', label: T('노드 추가'), icon: <Plus size={13} />, items: addNodeItems(pos, env) },
+    { key: 'add', label: T('미연결 노드 추가'), icon: <Plus size={13} />, items: addNodeItems(pos, env) },
     { key: 'media', label: T('미디어 업로드 / 교체'), icon: <Upload size={13} />, onSelect: () => pickFiles(MEDIA_ACCEPT) },
-    { key: 'arrange', label: T('자동 정렬'), icon: <LayoutGrid size={13} />, sep: true, onSelect: env.arrange },
+    { key: 'arrange', hint: 'R', label: T('자동 정렬'), icon: <LayoutGrid size={13} />, sep: true, onSelect: env.arrange },
     { key: 'fit', label: T('화면에 맞추기 (Fit)'), icon: <Maximize size={13} />, hint: 'F', onSelect: env.fit },
     { key: 'reset', label: T('100% 줌 리셋'), icon: <Scan size={13} />, hint: '0', onSelect: env.reset },
   ];

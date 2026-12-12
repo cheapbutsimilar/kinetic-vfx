@@ -68,7 +68,7 @@ export const PipeCard = memo(function PipeCard({
       }
     >
       <div className="relative cursor-grab active:cursor-grabbing">
-        <MiniPreview k={before ? `before:${node.id}` : node.id} />
+        <MiniPreview dim={loose || !node.enabled} k={before ? `before:${node.id}` : node.id} />
         <button type="button" aria-pressed={before} title={t('이 노드 적용 전후 비교')}
           onClick={() => setBefore(!before)}
           className={cx('absolute bottom-2 right-2 rounded-md px-2 py-1 font-mono text-[10px]', before ? 'bg-accent text-app' : 'bg-black/75 text-white hover:bg-black')}>

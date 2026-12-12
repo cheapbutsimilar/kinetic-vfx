@@ -2,13 +2,14 @@
 import type { ModSource } from '../../state/types';
 
 /** 카드 종류 */
-export type VKind = 'pipe' | 'source' | 'audio' | 'output' | 'branchOut';
+export type VKind = 'pipe' | 'source' | 'audio' | 'lfo' | 'output' | 'branchOut';
 
 /** 카드 폭(월드 px) — 폭은 고정, 높이는 내용에 따라 달라진다 */
 export const CARD_W: Record<VKind, number> = {
   pipe: 300,
   source: 260,
   audio: 240,
+  lfo: 240,
   output: 380,
   branchOut: 300,
 };
@@ -18,6 +19,7 @@ export const CARD_H: Record<VKind, number> = {
   pipe: 1040,
   source: 360,
   audio: 300,
+  lfo: 240,
   output: 420,
   branchOut: 380,
 };
@@ -27,11 +29,12 @@ export const COL_GAP = 96;
 /** 줄(체인) 사이 세로 간격 */
 export const ROW_GAP = 120;
 
-export const ZOOM_MIN = 0.2;
+export const ZOOM_MIN = 0.08;
 export const ZOOM_MAX = 2;
 
 /** 신호 와이어 색 */
 export const SIG_COLOR: Record<ModSource, string> = {
+  lfo: '#ffd166',
   bass: '#ff8a3d',
   treble: '#3dd6ff',
   level: '#d7ff3e',

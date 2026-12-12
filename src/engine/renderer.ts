@@ -6,6 +6,10 @@ import { useStore } from '../state/store';
 import type { Doc, PipeNode, ShaderKind, ShaderState } from '../state/types';
 import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type Program, type Target } from './gl';
 import type { Balance } from './balance';
+import { Masks, withMask } from './masks';
+import { MASK } from '../fx/params';
+import { useSubject } from './subject';
+import { LayerTextures } from './layers';
 import { drawHud } from './hud';
 import { hasMods, modValue, type Signals } from './mods';
 import { packCells, type Cell } from './quadtree';
@@ -64,7 +68,8 @@ interface SourceAnalysis {
 type SourceOptions = SourceAnalysis & { video: boolean; hasAlpha: boolean };
 
 interface Fx {
-  main: Program;
+  main?: Program;
+  masked?: Program;
   pre?: Program;
 }
 
@@ -72,6 +77,8 @@ interface History {
   a: Target;
   b: Target;
   flip: boolean;
+  time?: number;
+  kind: ShaderKind;
 }
 
 export class Renderer {
@@ -102,6 +109,8 @@ export class Renderer {
   private pBlur!: Program;
   private pOverlay!: Program;
   private pCells!: Program;
+  private masks!: Masks;
+  private layers!: LayerTextures;
   private fx = new Map<ShaderKind, Fx>();
 
   private srcTex!: WebGLTexture;
@@ -200,6 +209,8 @@ export class Renderer {
   private initGL(): void {
     const gl = this.gl;
     this.fx.clear();
+    this.masks = new Masks(gl);
+    this.layers = new LayerTextures(gl);
     this.history.clear();
     this.base = null;
     this.pp = [];
@@ -402,7 +413,6 @@ export class Renderer {
     if (!f) {
       const src = S.FX_SOURCES[kind];
       f = {
-        main: compile(this.gl, S.VS_FULL, src.main, `fx.${kind}`),
         pre: src.pre ? compile(this.gl, S.VS_FULL, src.pre, `fx.${kind}.pre`) : undefined,
       };
       this.fx.set(kind, f);
@@ -597,7 +607,14 @@ export class Renderer {
     if (!st) return cur;
     const def = SHADER_DEFS[st.kind];
     const src = S.FX_SOURCES[st.kind];
+    const masked = !!st.p.fxMask;
+    if (st.p.fxMask === MASK.subject && (this.saved?.opts.video || !useSubject.getState().mask)) return cur;
+    const media = st.kind === 'overlay' && st.mediaId ? this.layers.get(st.mediaId) : null;
+    if (st.kind === 'overlay' && !media) return cur;
     const fx = this.getFx(st.kind);
+    const main = masked
+      ? (fx.masked ??= compile(this.gl, S.VS_FULL, withMask(src.main), `fx.${st.kind}.masked`))
+      : (fx.main ??= compile(this.gl, S.VS_FULL, src.main, `fx.${st.kind}`));
     let maskTex = this.black;
     let blurTex = this.black;
 
@@ -627,20 +644,35 @@ export class Renderer {
     let prev = this.black;
     if (src.history) {
       let h = this.history.get(node.id);
+      if (h && h.kind !== st.kind) {
+        freeTarget(this.gl, h.a);
+        freeTarget(this.gl, h.b);
+        h = undefined;
+      }
       if (!h) {
-        h = { a: makeTarget(this.gl, this.w, this.h), b: makeTarget(this.gl, this.w, this.h), flip: false };
+        h = { a: makeTarget(this.gl, this.w, this.h), b: makeTarget(this.gl, this.w, this.h), flip: false, kind: st.kind };
         this.history.set(node.id, h);
       }
       seen.add(node.id);
-      target = h.flip ? h.a : h.b;
-      prev = h.flip ? h.b.tex : h.a.tex;
-      h.flip = !h.flip;
+      // 일시정지 중 옵션을 조작해도 피드백 시간이 진행되지 않는다.
+      if (st.kind !== 'feedback' || h.time !== f.time) {
+        h.flip = !h.flip;
+        h.time = f.time;
+      }
+      target = h.flip ? h.b : h.a;
+      prev = h.flip ? h.a.tex : h.b.tex;
     } else {
       target = this.dst(cur);
     }
 
-    this.begin(fx.main, target);
-    this.fxUniforms(fx.main, st, def, f, node.id);
+    this.begin(main, target);
+    this.fxUniforms(main, st, def, f, node.id);
+    if (masked) this.masks.bind(main, st, node.id, f, this.w / this.h);
+    if (media) {
+      this.gl.uniform1i(main.u('u_media'), 7);
+      this.gl.uniform1f(main.u('u_mediaAspect'), media.aspect);
+      this.tex(7, media.tex);
+    }
     this.tex(0, cur);
     this.tex(1, this.srcTex);
     this.tex(2, maskTex);
@@ -697,6 +729,8 @@ export class Renderer {
       else if (node.type === 'hud') cur = this.runHud(cur, f);
       else cur = this.runShader(cur, node, f, seen);
     }
+    this.masks.finish();
+    this.layers.finish();
     if (this.history.size > seen.size) {
       for (const [id, h] of this.history) {
         if (seen.has(id)) continue;
@@ -796,6 +830,8 @@ export class Renderer {
       if (ch.out) out.set(ch.out, rect);
     }
     this.curNode = null;
+    this.masks.finish();
+    this.layers.finish();
     if (this.history.size > seen.size) {
       for (const [id, h] of this.history) {
         if (seen.has(id)) continue;

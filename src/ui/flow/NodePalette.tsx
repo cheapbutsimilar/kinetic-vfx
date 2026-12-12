@@ -6,7 +6,11 @@ export function NodePalette() {
   const t = useT();
   return (
     <div className="kx-scroll min-h-0 flex-1 px-3 pb-5">
-      <p className="px-1 pt-2 text-[11px] text-fg3">{t('캔버스로 드래그하거나 눌러서 추가')}</p>
+      <p className="px-1 pt-2 text-[11px] text-fg3">{t('클릭 또는 빈 곳에 드롭하면 미연결 노드가 됩니다. 와이어에 놓거나 +를 눌러 연결하세요.')}</p>
+      <button type="button" className="mt-2 flex w-full items-center gap-2 rounded-lg p-2 text-xs text-fg hover:bg-s2"
+        onClick={() => window.dispatchEvent(new CustomEvent('fract:add-node', { detail: 'lfo' }))}>
+        <Badge name="Signal" compact /> LFO / Signal <span className="ml-auto text-fg3">Focus</span>
+      </button>
       {catalog().map((group) => (
         <section key={group.id}>
           <h3 className="kx-label px-1 pb-1 pt-4">{group.label}</h3>

@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { MASK_PARAMS } from '../fx/params';
 import { DEFAULT_STILL_SECONDS } from './runtime';
 import { create } from 'zustand';
 import * as G from './graph';
@@ -282,9 +283,14 @@ export const useStore = create<State>()((set, get) => ({
   setShaderKind: (id, kind) =>
     get().mutate(
       (d) => {
-        const next = G.updateNode(d, id, (n) => (n.type === 'shader' ? { ...n, enabled: true, shader: defaultShader(kind) } : n));
-        // 이펙트 종류가 바뀌면 이전 파라미터를 가리키던 와이어는 의미가 없다(mix 는 공통이라 유지)
-        return { ...next, mods: next.mods.filter((m) => m.node !== id || m.key === 'mix') };
+        // 효과를 비교할 때도 마스크·브러시와 공용 파라미터에 연결한 신호는 유지한다.
+        const next = G.updateNode(d, id, (n) => {
+          if (!n.shader) return n;
+          const p = Object.fromEntries(Object.entries(n.shader.p).filter(([k]) => k === 'fxMask' || Object.hasOwn(MASK_PARAMS, k)));
+          const shader = defaultShader(kind, { p, brush: n.shader.brush, mediaId: kind === 'overlay' ? n.shader.mediaId : undefined });
+          return { ...n, enabled: true, shader };
+        });
+        return { ...next, mods: next.mods.filter((m) => m.node !== id || m.key === 'mix' || Object.hasOwn(MASK_PARAMS, m.key)) };
       },
       { fresh: true },
     ),

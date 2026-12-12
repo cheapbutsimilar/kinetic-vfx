@@ -310,4 +310,4 @@ declare global {
     __fract?: { engine: typeof engine; runtime: typeof runtime; store: typeof useStore };
   }
 }
-if (typeof window !== 'undefined') window.__fract = { engine, runtime, store: useStore };
+if (import.meta.env.DEV && typeof window !== 'undefined') window.__fract = { engine, runtime, store: useStore };

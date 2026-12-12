@@ -7,7 +7,10 @@ import { useStore } from '../state/store';
 import type { Doc, ReactiveParams, SourceMeta } from '../state/types';
 import { AudioEngine, mapReact, Spectrum } from './audio';
 import { analyze, buildCells, cellAt, type Analysis, type Cell } from './quadtree';
-import { initTrackSig, trackSignals, ZERO_SIGNALS, type Signals } from './mods';
+import { lfoValue, initTrackSig, trackSignals, ZERO_SIGNALS, type Signals } from './mods';
+import { needsTracking } from './masks';
+import { syncLayerVideos } from './layers';
+import { resetSubject, segmentSubject, wantsSubject, useSubject } from './subject';
 import { Renderer, type FrameInput } from './renderer';
 import { toGray, Tracker } from './tracker';
 
@@ -124,6 +127,9 @@ class Engine {
     if (this.started) return;
     this.started = true;
     useStore.subscribe((s, prev) => {
+      if ((s.doc !== prev.doc || s.source !== prev.source) && this.image && useSubject.getState().status === 'idle' && wantsSubject(s.doc)) {
+        void segmentSubject(this.image).catch(() => s.notify(tr('피사체를 분리할 수 없습니다. 다시 시도하세요.', s.lang)));
+      }
       if (s.zoom !== prev.zoom) this.layout(true);
       if (s.playing !== prev.playing) this.applyPlaying(s.playing);
     });
@@ -147,7 +153,8 @@ class Engine {
   /** CSS 표시 크기는 즉시, 렌더 해상도(FBO 재할당)는 크기가 안정된 뒤에 갱신한다 */
   layout(immediate: boolean): void {
     if (!this.srcW || !this.vw) return;
-    const zoom = useStore.getState().zoom;
+    const state = useStore.getState();
+    const zoom = state.view === 'flow' ? 1 : state.zoom;
     const fit = Math.min((this.vw - STAGE_PAD * 2) / this.srcW, (this.vh - STAGE_PAD * 2) / this.srcH);
     const cssW = Math.max(8, this.srcW * fit * zoom);
     const cssH = Math.max(8, this.srcH * fit * zoom);
@@ -196,6 +203,7 @@ class Engine {
   }
 
   private releaseSource(): void {
+    resetSubject();
     this.image?.close();
     this.image = null;
     this.setSrcFps(0);
@@ -511,6 +519,7 @@ class Engine {
       }
     }
     const doc = lookAt(st.doc, runtime.time);
+    syncLayerVideos(runtime.time, st.playing, doc, this.previewActive ? st.doc : undefined);
     const segment = doc === st.doc ? null : doc;
     if (segment !== this.segment) {
       this.resetSegment();
@@ -556,10 +565,10 @@ class Engine {
     const hudOn =
       this.srcW > 0 &&
       (trackWired ||
-        doc.pipeline.some((n) => n.type === 'hud' && n.enabled) ||
-        doc.branches.some((b) => b.pipeline.some((n) => n.type === 'hud' && n.enabled)) ||
+        doc.pipeline.some(needsTracking) ||
+        doc.branches.some((b) => b.pipeline.some(needsTracking)) ||
         // 연결 안 된(loose) HUD 는 미니 프리뷰에만 그려진다 → 프리뷰가 돌 때만 트래킹한다
-        (this.previewActive && doc.loose.some((n) => n.type === 'hud' && n.enabled)));
+        (this.previewActive && doc.loose.some(needsTracking)));
     let tracks = EMPTY_TRACKS;
     if (!hudOn && this.lastHudRef) {
       this.lastHudRef = null;
@@ -592,6 +601,7 @@ class Engine {
     runtime.trackCount = tracks.length;
     this.trackSig = trackSignals(tracks, this.trackSig, dt);
     this.signals = {
+      lfo: lfoValue(runtime.time, doc.lfo),
       bass: spec.bass,
       treble: spec.treble,
       level: spec.level,

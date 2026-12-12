@@ -1,6 +1,6 @@
 // 자동 배치: 메인 체인 한 줄(Source → 노드 → Output), 분기마다 아래 줄(→ Branch Output), 떠 있는 노드는 별도 영역.
 // Audio 노드는 Source 아래. 저장된 좌표(doc.layout)가 있으면 그것이 우선한다.
-import { AUDIO_ID, branchOutId, OUTPUT_ID, SOURCE_ID } from '../../state/graph';
+import { AUDIO_ID, LFO_ID, branchOutId, OUTPUT_ID, SOURCE_ID } from '../../state/graph';
 import type { Doc, NodePos } from '../../state/types';
 import { CARD_H, CARD_W, COL_GAP, ROW_GAP, type VKind } from './constants';
 
@@ -19,10 +19,13 @@ export function autoLayout(doc: Doc, size: SizeFn = estimateSize): Record<string
   const out: Record<string, NodePos> = {};
   const src = size(SOURCE_ID, 'source');
   const aud = size(AUDIO_ID, 'audio');
-  const x0 = Math.max(src.w, aud.w) + COL_GAP;
+  const lfo = size(LFO_ID, 'lfo');
+  const x0 = Math.max(src.w, aud.w, lfo.w) + COL_GAP;
 
   out[SOURCE_ID] = { x: 0, y: 0 };
   out[AUDIO_ID] = { x: 0, y: src.h + 56 };
+
+  out[LFO_ID] = { x: 0, y: out[AUDIO_ID].y + aud.h + 56 };
 
   const row = (ids: { id: string; kind: VKind }[], y: number, startX: number): number => {
     let x = startX;
@@ -38,7 +41,7 @@ export function autoLayout(doc: Doc, size: SizeFn = estimateSize): Record<string
 
   let y = 0;
   const mainH = row([...doc.pipeline.map((n) => ({ id: n.id, kind: 'pipe' as VKind })), { id: OUTPUT_ID, kind: 'output' }], 0, x0);
-  y += Math.max(mainH, src.h + 56 + aud.h) + ROW_GAP;
+  y += Math.max(mainH, out[LFO_ID].y + lfo.h) + ROW_GAP;
 
   for (const b of doc.branches) {
     const h = row([...b.pipeline.map((n) => ({ id: n.id, kind: 'pipe' as VKind })), { id: branchOutId(b.id), kind: 'branchOut' }], y, x0);
@@ -59,6 +62,8 @@ export function resolvePositions(doc: Doc, size: SizeFn = estimateSize): Record<
   const pos: Record<string, NodePos> = {};
   pos[SOURCE_ID] = L[SOURCE_ID] ?? auto[SOURCE_ID];
   pos[AUDIO_ID] = L[AUDIO_ID] ?? auto[AUDIO_ID];
+
+  pos[LFO_ID] = L[LFO_ID] ?? auto[LFO_ID];
 
   const chain = (ids: { id: string; kind: VKind }[]) => {
     let prev: { id: string; kind: VKind } | null = null;
@@ -81,7 +86,7 @@ export function resolvePositions(doc: Doc, size: SizeFn = estimateSize): Record<
   // 옵션을 접으면 원래 자리로 돌아갈 수 있다.
   const placed: (NodePos & Size)[] = [];
   for (const [id, p] of Object.entries(pos)) {
-    const kind = id === SOURCE_ID ? 'source' : id === AUDIO_ID ? 'audio'
+    const kind = id === SOURCE_ID ? 'source' : id === AUDIO_ID ? 'audio' : id === LFO_ID ? 'lfo'
       : id === OUTPUT_ID ? 'output' : id.startsWith('out:') ? 'branchOut' : 'pipe';
     const { w, h } = size(id, kind);
     const { x } = p;

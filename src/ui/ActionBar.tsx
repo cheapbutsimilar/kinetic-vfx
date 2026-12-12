@@ -9,6 +9,7 @@ import { cx } from './controls';
 function Item({
   icon,
   label,
+  compact = '@max-[836px]:sr-only',
   onClick,
   active,
   disabled,
@@ -16,6 +17,7 @@ function Item({
 }: {
   icon: ReactNode;
   label: string;
+  compact?: string;
   onClick: () => void;
   active?: boolean;
   disabled?: boolean;
@@ -36,7 +38,7 @@ function Item({
       )}
     >
       {icon}
-      <span className="@max-[680px]:sr-only">{label}</span>
+      <span className={compact}>{label}</span>
     </button>
   );
 }
@@ -50,7 +52,7 @@ function Clock() {
       ref.current.textContent = `${fmtTime(runtime.time)} / ${fmtTime(runtime.duration)}`;
     });
   }, []);
-  return <span ref={ref} className="w-[118px] shrink-0 @max-[490px]:hidden whitespace-nowrap font-mono text-[10.5px] tabular-nums text-fg3" />;
+  return <span ref={ref} className="min-w-[19ch] shrink-0 px-2 text-center @max-[555px]:hidden whitespace-nowrap font-mono text-[10.5px] tabular-nums text-fg3" />;
 }
 
 /** 하단 플로팅 액션바 */
@@ -62,11 +64,11 @@ export function ActionBar() {
   const t = useT();
   const ui = useStore((s) => s.ui);
   const shuffle = useStore((s) => s.shuffle);
-  const addShader = useStore((s) => s.addShader);
+
   return (
     <nav
       aria-label="Primary actions"
-      className="kx-glass absolute bottom-4 left-1/2 z-30 flex w-max max-w-full -translate-x-1/2 overflow-x-auto [scrollbar-width:none] items-center gap-0.5 rounded-xl p-1"
+      className="kx-glass absolute bottom-4 left-1/2 z-30 flex w-max max-w-[calc(100%-16px)] -translate-x-1/2 overflow-x-auto [scrollbar-width:none] items-center gap-1 rounded-xl px-1.5 py-1"
     >
       <Item icon={<Upload size={14} />} label="Upload" title={t('이미지 · 영상 · 오디오 업로드')} onClick={() => pickFiles(MEDIA_ACCEPT)} />
       <span className="kx-cta shrink-0">
@@ -75,10 +77,11 @@ export function ActionBar() {
       <Item icon={<Shuffle size={14} />} label="Shuffle" title={t('룩 · 시드 섞기 (S)')} disabled={!hasSource} onClick={shuffle} />
       {view === 'flow' && (
         <>
-          <Item icon={<Plus size={14} />} label="Add node" title={t('셰이더 노드 추가')} onClick={() => addShader()} />
+          <Item icon={<Plus size={14} />} label="Insert on Main" compact="@max-[970px]:sr-only" onClick={() => window.dispatchEvent(new Event('fract:insert-main'))} />
           <Item
             icon={<Maximize size={14} />}
             label="Fit"
+            compact="@max-[970px]:sr-only"
             title={t('그래프 전체 보기')}
             onClick={() => window.dispatchEvent(new Event('fract:flow-fit'))}
           />
@@ -94,11 +97,15 @@ export function ActionBar() {
       >
         {playing ? <Pause size={14} /> : <Play size={14} />}
       </button>
-      <Clock />
-      <StillDuration />
+      <div className="flex shrink-0 items-center gap-2 pr-1">
+        <Clock />
+        <StillDuration />
+      </div>
+      <i className="mx-1 block h-5 w-px shrink-0 bg-white/10" />
       <Item
         icon={<AudioLines size={14} />}
         label="Audio / Motion"
+        compact="@max-[690px]:sr-only"
         title={t('타임라인 · 24밴드 EQ 패널 (A)')}
         active={timelineOpen}
         onClick={() => ui({ timelineOpen: !timelineOpen })}

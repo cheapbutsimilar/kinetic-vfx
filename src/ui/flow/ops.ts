@@ -3,7 +3,7 @@ import * as G from '../../state/graph';
 import { useStore } from '../../state/store';
 import type { Doc, NodePos } from '../../state/types';
 import { CARD_W, COL_GAP } from './constants';
-import { keepPlaced, resolvePositions } from './layout';
+import { keepPlaced, resolvePositions, type SizeFn } from './layout';
 
 const st = () => useStore.getState();
 
@@ -81,6 +81,7 @@ export function connectImage(from: string, to: string): boolean {
 /** 출력 포트에서 빈 곳으로 끌어 놓았을 때 추가 대상 */
 export type AddTarget =
   | { kind: 'free' }
+  | { kind: 'wire'; chain: string; after: string }
   | { kind: 'after'; chain: string; after: string }
   /** 떠 있는 노드 뒤 → 새 분기 [X, 새 노드] */
   | { kind: 'looseAfter'; from: string }
@@ -88,13 +89,31 @@ export type AddTarget =
   | { kind: 'branch'; branch: string };
 
 /** 노드 추가 (위치 + 대상). 새 노드 id 반환 */
-export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget = { kind: 'free' }): string {
+export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget = { kind: 'free' }, size?: SizeFn): string {
   let id = '';
   const add = (d: Doc): Doc => {
     if (target.kind === 'free') {
-      const r = G.addNode(d, spec, { pos });
+      const r = G.addNode(d, spec, { pos, at: { chain: G.LOOSE, after: G.SOURCE_ID } });
       id = r.id;
       return r.doc;
+    }
+    if (target.kind === 'wire') {
+      const { chain, after } = target;
+      const r = G.addNode(d, spec, { at: { chain, after } });
+      id = r.id;
+      // 자동 행은 새 순서대로 흐른다. 수동 배치된 행은 삽입 지점 뒤만 한 칸 이동한다.
+      const end = chain === G.MAIN ? G.OUTPUT_ID : G.branchOutId(chain);
+      const row = [...chainList(d, chain).map((n) => n.id), end];
+      if (!row.some((key) => d.layout[key])) return r.doc;
+      const positions = resolvePositions(d, size);
+      const tail = row.slice(row.indexOf(after) + 1);
+      const layout = { ...r.doc.layout, [id]: positions[tail[0]] };
+      for (const key of tail) {
+        if (key === id) continue;
+        const { x, y } = positions[key];
+        layout[key] = { x: x + CARD_W.pipe + COL_GAP, y };
+      }
+      return { ...r.doc, layout };
     }
     if (target.kind === 'after' || target.kind === 'branch') {
       const chain = target.kind === 'after' ? target.chain : target.branch;
@@ -106,7 +125,7 @@ export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget =
       if (chain !== G.MAIN && chain !== G.LOOSE) {
         const key = G.branchOutId(chain);
         // 저장 좌표가 없으면 편집 전 렌더 좌표 기준 (keepPlaced 가 그 자리에 고정하므로)
-        const op = out.layout[key] ?? resolvePositions(d)[key];
+        const op = out.layout[key] ?? resolvePositions(d, size)[key];
         if (op && op.x < pos.x + CARD_W.pipe + COL_GAP / 2 && Math.abs(op.y - pos.y) < 400) {
           out = G.setPos(out, key, { x: pos.x + CARD_W.pipe + COL_GAP, y: pos.y });
         }
@@ -115,7 +134,7 @@ export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget =
     }
     const loc = G.locate(d, target.from);
     if (!loc) {
-      const r = G.addNode(d, spec, { pos });
+      const r = G.addNode(d, spec, { pos, at: { chain: G.LOOSE, after: G.SOURCE_ID } });
       id = r.id;
       return r.doc;
     }
@@ -126,7 +145,7 @@ export function addNodeAt(spec: G.NewNodeSpec, pos: NodePos, target: AddTarget =
     return r.doc;
   };
   // 끼워 넣은 노드 뒤의 (저장 좌표 없는) 노드·출력 카드가 새 노드를 따라 튀지 않도록 기존 좌표를 고정한다
-  st().mutate((d) => keepPlaced(d, add(d)), { fresh: true });
+  st().mutate((d) => target.kind === 'wire' ? add(d) : keepPlaced(d, add(d), size), { fresh: true });
   return id;
 }
 

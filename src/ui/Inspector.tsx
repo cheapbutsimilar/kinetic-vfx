@@ -38,6 +38,7 @@ function RailButton({ id, label, icon, layer }: (typeof TABS)[number]) {
 
 export function Inspector() {
   const tab = useStore((s) => s.tab);
+  const hasShader = useStore((s) => s.doc.pipeline.some((n) => n.shader));
   const title = TABS.find((t) => t.id === tab)?.label;
   return (
     <aside className="flex shrink-0 border-l border-line bg-s1" aria-label="Inspector">
@@ -48,8 +49,14 @@ export function Inspector() {
       </nav>
       {tab && (
         <div className="flex w-[286px] flex-col">
-          <header className="flex h-11 shrink-0 items-center border-b border-line px-4">
+          <header className="flex h-11 shrink-0 items-center justify-between border-b border-line px-4">
             <h2 className="text-[13px] font-medium tracking-tight text-fg">{title}</h2>
+            {tab === 'shader' && hasShader && (
+              <button type="button" className="text-[11px] text-fg2 hover:text-accent"
+                onClick={() => document.getElementById('inspector-mask')?.scrollIntoView({ block: 'start' })}>
+                Effect Mask ↓
+              </button>
+            )}
           </header>
           <div className="kx-scroll min-h-0 flex-1 pb-24">
             {tab === 'stretch' && <StretchPanel />}

@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { engine } from '../../engine/engine';
 import { MOD_SOURCES, modTargets, modValue, type ModTarget } from '../../engine/mods';
+import { MASK_PARAMS, type MaskKey } from '../../fx/params';
 import { locate } from '../../state/graph';
 import { onFrame } from '../../state/runtime';
 import { T } from '../../state/i18n';
@@ -18,7 +19,7 @@ const SRC_LABEL = Object.fromEntries(MOD_SOURCES.map((m) => [m.src, m.label])) a
 function baseValue(doc: Doc, nodeId: string, t: ModTarget): number {
   const n = locate(doc, nodeId)?.node;
   if (!n) return t.min;
-  if (n.type === 'shader' && n.shader) return t.key === 'mix' ? n.shader.mix : (n.shader.p[t.key] ?? t.min);
+  if (n.type === 'shader' && n.shader) return t.key === 'mix' ? n.shader.mix : (n.shader.p[t.key] ?? t.def ?? t.min);
   if (n.type === 'stretch') return (doc.stretch as unknown as Record<string, number>)[t.key] ?? t.min;
   if (n.type === 'hud') return (doc.hud as unknown as Record<string, number>)[t.key] ?? t.min;
   return t.min;
@@ -63,17 +64,17 @@ export function ModSection({ node }: { node: PipeNode }) {
         <span className="kx-label">Modulation</span>
         <span className="font-mono text-[9.5px] text-fg3">{mods.length ? `${mods.length} WIRE` : ''}</span>
       </div>
-      {!mods.length && <p className="text-[11px] leading-snug text-fg3">{T('Audio · TrackingHUD 신호 포트를 이 카드로 끌어 파라미터에 연결')}</p>}
+      {!mods.length && <p className="text-[11px] leading-snug text-fg3">{T('Audio · LFO · TrackingHUD 신호 포트를 이 카드로 끌어 파라미터에 연결')}</p>}
       <div className="flex flex-col gap-2.5">
         {mods.map((m) => {
           const t = targets.find((x) => x.key === m.key);
-          if (!t) return null;
+          const label = t?.label ?? MASK_PARAMS[m.key as MaskKey]?.label ?? m.key;
           return (
             <div key={m.id} className="flex flex-col gap-1 rounded-md border border-line bg-s2/60 px-2 py-1.5" data-mod-row={m.id}>
               <div className="flex items-center gap-1.5">
                 <i className="block h-2 w-2 shrink-0 rounded-full" style={{ background: SIG_COLOR[m.src] }} />
                 <span className="flex-1 truncate font-mono text-[10px] text-fg">
-                  {SRC_LABEL[m.src].toUpperCase()} → {t.label}
+                  {SRC_LABEL[m.src].toUpperCase()} → {label}{!t && ' · OFF'}
                 </span>
                 <button
                   type="button"
@@ -95,7 +96,7 @@ export function ModSection({ node }: { node: PipeNode }) {
                 display={`${m.amount >= 0 ? '+' : ''}${Math.round(m.amount * 100)}%`}
                 onChange={(v) => a.modSet(m.id, v)}
               />
-              <LiveValue wire={m} target={t} />
+              {t && <LiveValue wire={m} target={t} />}
             </div>
           );
         })}

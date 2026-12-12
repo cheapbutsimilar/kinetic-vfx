@@ -1,5 +1,5 @@
 // Doc → Flow 캔버스 표시 모델 (카드 목록 · 이미지 와이어 · 신호 와이어)
-import { AUDIO_ID, branchOutId, LOOSE, MAIN, OUTPUT_ID, SOURCE_ID } from '../../state/graph';
+import { AUDIO_ID, LFO_ID, branchOutId, LOOSE, MAIN, OUTPUT_ID, SOURCE_ID } from '../../state/graph';
 import { MOD_SOURCES } from '../../engine/mods';
 import type { Branch, Doc, ModSource, PipeNode } from '../../state/types';
 import { chainColor, SIG_COLOR, type VKind } from './constants';
@@ -61,6 +61,7 @@ export const anchorMod = (id: string): string => `mod:${id}`;
 export function buildModel(doc: Doc): FlowModel {
   const nodes: VNode[] = [
     { id: SOURCE_ID, kind: 'source', chain: '', row: 0, index: -1 },
+    { id: LFO_ID, kind: 'lfo', chain: '', row: 0, index: -1 },
     { id: AUDIO_ID, kind: 'audio', chain: '', row: 0, index: -1 },
   ];
   const edges: ImgEdge[] = [];
@@ -86,7 +87,7 @@ export function buildModel(doc: Doc): FlowModel {
   const host = trackHost(doc);
   const mods: ModEdge[] = [];
   for (const m of doc.mods) {
-    const from = isTrack(m.src) ? host : AUDIO_ID;
+    const from = m.src === 'lfo' ? LFO_ID : isTrack(m.src) ? host : AUDIO_ID;
     if (!from) continue;
     mods.push({ id: m.id, from: anchorSig(from, m.src), to: anchorMod(m.node), color: SIG_COLOR[m.src], src: m.src });
   }

@@ -17,13 +17,21 @@ function Tb({ title, onClick, children }: { title: string; onClick: () => void; 
   );
 }
 
+export const PREVIEW_MODES = ['Graph Only', 'Split View', 'Backdrop'] as const;
+export type PreviewMode = typeof PREVIEW_MODES[number];
+
 export function Toolbar({
+  mode, onCycle, opacity, onOpacity,
   onAdd,
   onBranch,
   onArrange,
   onFit,
   onReset,
 }: {
+  mode: PreviewMode;
+  onCycle: () => void;
+  opacity: number;
+  onOpacity: (value: number) => void;
   onAdd: () => void;
   onBranch: () => void;
   onArrange: () => void;
@@ -42,21 +50,21 @@ export function Toolbar({
     return ctl.vp.subscribe(upd);
   }, [ctl]);
   return (
-    <div data-flow-ui="" className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-3">
-      <div className="kx-glass pointer-events-auto flex items-center gap-0.5 rounded-lg p-1">
+    <div data-flow-ui="" className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex flex-wrap items-start justify-between gap-2">
+      <div className="kx-glass pointer-events-auto flex flex-wrap items-center gap-0.5 rounded-lg p-1">
         {!leftOpen && <Tb title={t('탐색기 펼치기')} onClick={() => useStore.getState().ui({ leftOpen: true })}>
           <PanelLeftOpen size={14} />
         </Tb>}
         <span className="kx-label px-2 !text-fg">Flow</span>
         <i className="mx-0.5 block h-4 w-px bg-white/10" />
-        <Tb title={t('노드 빠르게 추가 (빈 곳 더블클릭)')} onClick={onAdd}>
-          <Plus size={13} /> {t('노드')}
+        <Tb title={t('미연결 노드 추가')} onClick={onAdd}>
+          <Plus size={13} /> {t('미연결 노드 추가')}
         </Tb>
         <Tb title={t('같은 소스에서 갈라지는 비교용 분기')} onClick={onBranch}>
           <GitBranch size={13} /> {t('분기')}
         </Tb>
-        <Tb title={t('자동 정렬')} onClick={onArrange}>
-          <LayoutGrid size={13} /> {t('정렬')}
+        <Tb title={t('자동 정렬') + ' (R)'} onClick={onArrange}>
+          <LayoutGrid size={13} /> {t('자동 정렬')} <kbd className="text-fg3">R</kbd>
         </Tb>
         <i className="mx-0.5 block h-4 w-px bg-white/10" />
         <Tb title={t('화면에 맞추기 (F)')} onClick={onFit}>
@@ -67,10 +75,15 @@ export function Toolbar({
         </Tb>
         <span ref={zoom} className="w-11 text-center font-mono text-[10.5px] tabular-nums text-fg3" data-flow-zoom="" />
       </div>
-      <div className="kx-glass pointer-events-none hidden rounded-lg px-3 py-1.5 text-right font-mono text-[10px] leading-relaxed text-fg3 xl:block">
-        {t('우클릭 메뉴 · 빈 곳 더블클릭 빠른 추가 · 포트를 끌어 연결')}
-        <br />
-        {t('Space / 휠 클릭 드래그 이동 · 휠 줌 · Del 삭제 · Ctrl D 복제')}
+      <div className="kx-glass pointer-events-auto flex h-9 items-center gap-2 rounded-full px-3">
+        {mode === 'Backdrop' && (
+          <input type="range" aria-label="Backdrop opacity" min={0.05} max={1} step={0.01}
+            value={opacity} onChange={(e) => onOpacity(e.target.valueAsNumber)} className="w-20 accent-accent" />
+        )}
+        <button type="button" onClick={onCycle} title="Output preview (Tab)"
+          className="flex h-full items-center gap-2 text-xs text-fg hover:text-accent">
+          {mode} <kbd className="font-mono text-[10px] text-fg3">Tab</kbd>
+        </button>
       </div>
     </div>
   );

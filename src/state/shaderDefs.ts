@@ -163,6 +163,8 @@ export function defaultShader(kind: ShaderKind, over?: Partial<ShaderState>): Sh
   for (const d of def.colors) c[d.key] = d.def;
   return {
     kind,
+    ...(over?.mediaId ? { mediaId: over.mediaId } : {}),
+    ...(over?.brush ? { brush: over.brush } : {}),
     mix: over?.mix ?? DEFAULT_MIX[def.cat],
     p: { ...p, ...(over?.p ?? {}) },
     c: { ...c, ...(over?.c ?? {}) },
