@@ -310,6 +310,8 @@ const DICT: Record<string, string> = {
   '새 분기에 넣을 노드': 'Node for the new branch',
   '이 뒤에 이어 붙일 노드': 'Node to append after this',
   '미니맵 — 클릭하거나 끌어서 이동': 'Minimap — click or drag to move',
+  '프리뷰 · 캔버스 분할선': 'Preview · canvas split handle',
+  '드래그로 좌우 비율 조절 · 더블클릭 50%': 'Drag to resize · double-click for 50%',
   '노드 빠르게 추가 메뉴': 'Quick add node',
 
   // ── Intro ───────────────────────────────────────────────────────────

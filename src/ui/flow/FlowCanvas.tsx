@@ -16,6 +16,7 @@ import type { ModSource, NodePos } from '../../state/types';
 import { cx } from '../controls';
 import { NODE_MIME, paletteSpec } from './nodeCatalog';
 import { CARD_W, chainColor, SIG_COLOR } from './constants';
+import { clampSplit, readSplit, saveSplit, SPLIT_DEFAULT, SPLIT_MAX, SPLIT_MIN } from './split';
 import { FlowController, FlowCtx, readPos, wirePath, writePos } from './controller';
 import { Menu, type MenuItem } from './ContextMenu';
 import { LfoCard, AudioCard, BranchOutCard, OutputCard, SourceCard } from './FixedNodes';
@@ -62,6 +63,12 @@ export function FlowCanvas() {
   const output = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
+  // Split View 좌우 비율(좌측 프리뷰 폭) — 저장본이 있으면 그 값으로 시작한다
+  const [split, setSplit] = useState(readSplit);
+  const splitRef = useRef(split);
+  splitRef.current = split;
+  const divider = useRef<HTMLDivElement>(null);
+  const [splitDrag, setSplitDrag] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [quick, setQuick] = useState<QuickState | null>(null);
@@ -552,6 +559,69 @@ export function FlowCanvas() {
     openQuick(e.clientX, e.clientY);
   };
 
+  // ── Split View 경계선: 좌(프리뷰) · 우(캔버스) 비율 조절 ──
+  // 드래그 중에는 React 상태를 거치지 않고 두 패널과 핸들의 스타일만 직접 갱신한다(카드 전체 리렌더 방지).
+  const placeSplit = useCallback((v: number) => {
+    const pct = `${v * 100}%`;
+    if (output.current) output.current.style.width = pct;
+    if (root.current) root.current.style.left = pct;
+    if (divider.current) divider.current.style.left = pct;
+  }, []);
+
+  const commitSplit = useCallback((v: number) => {
+    placeSplit(v);
+    setSplit(v);
+    saveSplit(v);
+  }, [placeSplit]);
+
+  const startSplitDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    // 캔버스 팬 · 퀵 추가로 번지지 않게 여기서 끊는다
+    e.stopPropagation();
+    const el = e.currentTarget;
+    const host = el.parentElement;
+    if (!host) return;
+    try {
+      el.setPointerCapture(e.pointerId);
+    } catch {
+      /* 이미 해제된 포인터 */
+    }
+    setMenu(null);
+    setQuick(null);
+    setSplitDrag(true);
+    let v = splitRef.current;
+    const move = (ev: PointerEvent) => {
+      const r = host.getBoundingClientRect();
+      if (r.width < 1) return;
+      v = clampSplit((ev.clientX - r.left) / r.width);
+      placeSplit(v);
+    };
+    const end = () => {
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', end);
+      el.removeEventListener('pointercancel', end);
+      setSplitDrag(false);
+      commitSplit(v);
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  };
+
+  const keySplit = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const step = e.shiftKey ? 0.1 : 0.02;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      commitSplit(clampSplit(splitRef.current + (e.key === 'ArrowLeft' ? -step : step)));
+    } else if (e.key === 'Home') {
+      commitSplit(SPLIT_DEFAULT);
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   const onQuickPick = (spec: G.NewNodeSpec) => {
     if (!quick) return;
     const id = addNodeAt(spec, quick.world, quick.target, ctl.sizeOf);
@@ -598,8 +668,9 @@ export function FlowCanvas() {
       {mode !== 'Graph Only' && (
         <div ref={output} data-flow-output={mode}
           className={cx('pointer-events-none absolute inset-y-0 left-0 overflow-hidden bg-black',
-            mode === 'Split View' ? 'w-1/2 border-r border-line2' : 'w-full')}
-          style={{ opacity: mode === 'Backdrop' ? opacity : 1 }}>
+            mode === 'Split View' && 'border-r border-line2')}
+          style={{ width: mode === 'Split View' ? `${split * 100}%` : '100%',
+            opacity: mode === 'Backdrop' ? opacity : 1 }}>
           <CanvasHost className="h-full w-full [&_canvas]:!h-full [&_canvas]:!w-full [&_canvas]:object-contain" />
         </div>
       )}
@@ -630,7 +701,8 @@ export function FlowCanvas() {
           });
         }}
         className={cx('kx-dots absolute inset-y-0 right-0 touch-none select-none overflow-hidden',
-          mode === 'Split View' ? 'left-1/2' : 'left-0', mode !== 'Backdrop' && 'bg-app', panning && '!cursor-grabbing')}
+          mode !== 'Split View' && 'left-0', mode !== 'Backdrop' && 'bg-app', panning && '!cursor-grabbing')}
+        style={mode === 'Split View' ? { left: `${split * 100}%` } : undefined}
         onPointerDown={onPointerDown}
         onDoubleClick={onDoubleClick}
       >
@@ -640,6 +712,35 @@ export function FlowCanvas() {
         </div>
         <Minimap />
       </div>
+      {/* 좌우 경계선: 얇은 히트 영역. hover·drag 에만 은은하게 밝아지고 커서는 col-resize */}
+      {mode === 'Split View' && (
+        <div
+          ref={divider}
+          data-flow-split=""
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={T('프리뷰 · 캔버스 분할선')}
+          aria-valuemin={Math.round(SPLIT_MIN * 100)}
+          aria-valuemax={Math.round(SPLIT_MAX * 100)}
+          aria-valuenow={Math.round(split * 100)}
+          title={T('드래그로 좌우 비율 조절 · 더블클릭 50%')}
+          tabIndex={0}
+          style={{ left: `${split * 100}%` }}
+          onPointerDown={startSplitDrag}
+          onKeyDown={keySplit}
+          onDoubleClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            commitSplit(SPLIT_DEFAULT);
+          }}
+          className="group absolute inset-y-0 z-10 -ml-[6px] w-3 cursor-col-resize touch-none select-none"
+        >
+          <i className={cx('pointer-events-none absolute inset-y-0 left-1/2 block w-px -translate-x-1/2 transition-colors duration-150',
+            splitDrag ? 'bg-accent/70 shadow-[0_0_12px_1px_rgba(215,255,62,0.4)]' : 'bg-line2 group-hover:bg-accent/50')} />
+          <span className={cx('pointer-events-none absolute left-1/2 top-1/2 block h-9 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full transition-colors duration-150',
+            splitDrag ? 'bg-accent' : 'bg-transparent group-hover:bg-white/30')} />
+        </div>
+      )}
       <Toolbar
         mode={mode} onCycle={cycle} opacity={opacity} onOpacity={setOpacity}
         onAdd={() => {
