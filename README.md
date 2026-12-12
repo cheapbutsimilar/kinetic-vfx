@@ -60,14 +60,14 @@ src/
   engine/   WebGL2 렌더러, 쿼드트리, 트래커, 오디오 FFT, 내보내기
   state/    zustand 스토어(문서 + undo/redo), 프리셋, 60Hz 런타임 값
   ui/       상단 바, 룩 탐색기, 인스펙터, 스테이지, 타임라인, Flow 뷰
-public/samples/   기본 샘플 이미지
+public/samples/   기본 샘플 이미지 34장 + 샘플 영상 4편
 ```
 
 렌더 루프는 `requestAnimationFrame` 과 ref 로 React 와 분리되어 돌고, 타임라인·FFT 같은 60Hz 값은 React 상태를 거치지 않습니다.
 
-## 샘플 이미지
+## 샘플 이미지 · 영상
 
-기본 샘플 34종은 FRACT 용으로 생성한 오리지널 이미지입니다. 파일 목록은 [public/samples/CREDITS.md](public/samples/CREDITS.md) 를 참고하세요.
+기본 샘플 34장은 FRACT 용으로 생성한 오리지널 이미지, 영상 4편은 같은 파이프라인으로 만든 6~25초 무음 클립입니다(오디오 트랙 없이 H.264 `yuv420p` · CRF 24 · `+faststart` 로 웹 재생용 인코딩). 파일 목록은 [public/samples/CREDITS.md](public/samples/CREDITS.md) 를 참고하세요.
 
 ## 라이선스
 

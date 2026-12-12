@@ -70,6 +70,9 @@ void main() {
   vec2 bc = vec2((brickId.x + 0.5) * B - offs, row + 0.5) * S;
   vec2 wide = vec2(B * S * 0.3, 0.0);
   vec3 bcol = (brickTap(bc) + brickTap(bc - wide) + brickTap(bc + wide)) * (1.0 / 3.0);
+  // 소스 루마 2~98% 구간으로 먼저 펴 준다 — 어두운 소스에서도 벽돌이 팔레트 전체에 걸쳐 색을 낸다(기본값이 새까맣게 죽지 않게)
+  float al = max(u_autoHi - u_autoLo, 0.2);
+  bcol = clamp((bcol - vec3(u_autoLo)) / al, 0.0, 1.0);
   bcol = toneRGB(bcol, u_contrast, 0.0);
   bcol = mix(vec3(luma(bcol)), bcol, 1.0 + u_saturate * 1.4);
   if (u_palette > 0.5) bcol = legoNearest(clamp(bcol, 0.0, 1.0));

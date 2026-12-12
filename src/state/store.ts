@@ -42,7 +42,7 @@ export interface ExportOpts {
   fps: ExportFps;
 }
 
-export const DEFAULT_EXPORT: ExportOpts = { format: 'png', scale: 2, side: 1080, fps: 'source' };
+export const DEFAULT_EXPORT: ExportOpts = { format: 'png', scale: 2, side: 1080, fps: 60 };
 
 interface State {
   doc: Doc;
