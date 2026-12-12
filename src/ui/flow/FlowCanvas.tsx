@@ -589,6 +589,8 @@ export function FlowCanvas() {
     }
     setMenu(null);
     setQuick(null);
+    // 클릭·드래그한 핸들이 포커스를 유지해 방향키(2% · Shift 10%) 미세 조절이 이어지게
+    el.focus({ preventScroll: true });
     setSplitDrag(true);
     let v = splitRef.current;
     const move = (ev: PointerEvent) => {

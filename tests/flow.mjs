@@ -116,6 +116,11 @@ try {
   // 최대 75% 클램프 — 그 이상 끌어도 더 넓어지지 않는다
   await dragSplit(full * 0.6);
   assert.ok(Math.abs((await preview()) - full * 0.75) <= 2);
+  // 드래그한 핸들은 포커스를 유지 — 방향키로 2%씩 미세 조절
+  await page.keyboard.press('ArrowLeft');
+  await settle();
+  assert.ok(Math.abs((await preview()) - full * 0.73) <= 2);
+  assert.equal(await page.evaluate(() => document.activeElement?.hasAttribute('data-flow-split')), true);
   // 더블클릭 → 50% 복귀
   await splitHandle.dblclick();
   await settle();
