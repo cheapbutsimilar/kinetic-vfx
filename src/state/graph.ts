@@ -7,6 +7,7 @@ export const MAIN = 'main';
 export const LOOSE = 'loose';
 /** 그래프의 고정 노드 id */
 export const SOURCE_ID = 'source';
+export const LFO_ID = 'lfo';
 export const AUDIO_ID = 'audio';
 export const OUTPUT_ID = 'output';
 export const branchOutId = (branchId: string): string => `out:${branchId}`;
@@ -240,6 +241,10 @@ export function addNode(
   let d: Doc;
   if (opts?.at) d = insertNode(doc, node, opts.at.chain, opts.at.after);
   else d = { ...doc, pipeline: [...doc.pipeline, node] };
+  // 꺼진 싱글턴을 대체할 때 insertNode가 원본 ID를 물려준다.
+  if (!locate(d, node.id) && opts?.at?.chain === MAIN && node.type !== 'shader') {
+    node = d.pipeline.find((n) => n.id === node.type && n.enabled) ?? node;
+  }
   if (!locate(d, node.id)) {
     if (isCoreSingleton(node)) node = { ...node, id: uid(node.type) };
     d = { ...doc, loose: [...doc.loose, node] };
@@ -317,7 +322,7 @@ export function ensureSingletons(doc: Doc): Doc {
 
 /** 중복 id 정리(노드·분기·와이어). 먼저 나온 쪽(메인 → 분기 → 떠 있는 노드)이 id 와 좌표·와이어를 유지한다. */
 export function dedupeIds(doc: Doc): Doc {
-  const seen = new Set<string>([SOURCE_ID, AUDIO_ID, OUTPUT_ID]);
+  const seen = new Set<string>([SOURCE_ID, AUDIO_ID, LFO_ID, OUTPUT_ID]);
   let changed = false;
   const fix = (list: PipeNode[]): PipeNode[] =>
     list.map((n) => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { startLayers } from './engine/layers';
 import { engine } from './engine/engine';
 import { generateThumbs } from './engine/thumbs';
 import { startLibrary } from './state/library';
@@ -82,6 +83,7 @@ export default function App() {
   const intro = useStore((s) => s.intro);
 
   useEffect(startLibrary, []);
+  useEffect(startLayers, []);
   useEffect(() => {
     engine.start();
     // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다

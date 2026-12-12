@@ -45,7 +45,7 @@ export function Minimap() {
             ? 'rgba(215,255,62,0.75)'
             : r.kind === 'branchOut'
               ? 'rgba(124,200,255,0.7)'
-              : r.kind === 'audio'
+              : r.kind === 'audio' || r.kind === 'lfo'
                 ? 'rgba(255,138,61,0.7)'
                 : 'rgba(244,244,245,0.32)';
         g.fillRect(ox + r.x * s, oy + r.y * s, Math.max(2, r.w * s), Math.max(2, r.h * s));
@@ -75,7 +75,7 @@ export function Minimap() {
     const m = { ...map.current };
     const go = (cx: number, cy: number) => {
       const r = el.getBoundingClientRect();
-      ctl.vp.centerOn((cx - r.left - m.ox) / m.s, (cy - r.top - m.oy) / m.s);
+      ctl.vp.centerOn(((cx - r.left) * W / r.width - m.ox) / m.s, ((cy - r.top) * H / r.height - m.oy) / m.s);
     };
     go(e.clientX, e.clientY);
     const move = (ev: PointerEvent) => go(ev.clientX, ev.clientY);
@@ -90,11 +90,11 @@ export function Minimap() {
   };
 
   return (
-    <div data-flow-ui="" className="kx-glass absolute bottom-4 right-4 z-20 overflow-hidden rounded-lg">
+    <div data-flow-ui="" className="kx-glass absolute bottom-20 right-4 z-20 w-[22%] max-w-[210px] overflow-hidden rounded-lg">
       <canvas
         ref={ref}
-        style={{ width: W, height: H }}
-        className="block cursor-pointer"
+        style={{ aspectRatio: W / H }}
+        className="block w-full cursor-pointer"
         aria-label={T('미니맵 — 클릭하거나 끌어서 이동')}
         onPointerDown={onDown}
         data-flow-minimap=""

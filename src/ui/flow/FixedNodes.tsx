@@ -2,12 +2,12 @@
 import { ArrowUpToLine, Trash2 } from 'lucide-react';
 import { memo, useEffect, useRef, useState } from 'react';
 import { MOD_SOURCES } from '../../engine/mods';
-import { AUDIO_ID, OUTPUT_ID, SOURCE_ID, branchOutId } from '../../state/graph';
+import { AUDIO_ID, LFO_ID, OUTPUT_ID, SOURCE_ID, branchOutId } from '../../state/graph';
 import { T } from '../../state/i18n';
 import { useStore } from '../../state/store';
-import type { Branch } from '../../state/types';
+import { DEFAULT_LFO, WAVEFORMS, type Oscillator, type Branch } from '../../state/types';
 import { AUDIO_ACCEPT, MEDIA_ACCEPT, pickFiles } from '../actions';
-import { Btn } from '../controls';
+import { Btn, Select, Slider } from '../controls';
 import { Badge } from './Category';
 import { CanvasHost } from '../Stage';
 import { MiniPreview } from './MiniPreview';
@@ -68,7 +68,25 @@ export const AudioCard = memo(function AudioCard({ x, y, selected }: At) {
   );
 });
 
-export const OutputCard = memo(function OutputCard({ x, y, selected }: At) {
+export const LfoCard = memo(function LfoCard({ x, y, selected }: At) {
+  const lfo = useStore((s) => s.doc.lfo ?? DEFAULT_LFO);
+  const set = (patch: Partial<Oscillator>) => useStore.getState().mutate((d) => ({
+    ...d, lfo: { ...(d.lfo ?? DEFAULT_LFO), ...patch },
+  }));
+  return (
+    <NodeFrame id={LFO_ID} kind="lfo" x={x} y={y} selected={selected} tag={<Badge name="Signal" />} title="LFO / Signal">
+      <div className="flex flex-col gap-2 p-3">
+        <Select label="Wave" value={lfo.wave} options={WAVEFORMS.map((wave) => ({ label: wave, value: wave }))}
+          onChange={(wave) => set({ wave })} />
+        <Slider label="Speed" value={lfo.speed} min={0} max={20} unit=" Hz" def={1} onChange={(speed) => set({ speed })} />
+        <Slider label="Phase" value={lfo.phase} min={0} max={1} def={0} onChange={(phase) => set({ phase })} />
+      </div>
+      <SignalPort node={LFO_ID} src="lfo" label="LFO" />
+    </NodeFrame>
+  );
+});
+
+export const OutputCard = memo(function OutputCard({ x, y, selected, docked }: At & { docked: boolean }) {
   const source = useStore((s) => s.source);
   return (
     <NodeFrame
@@ -83,7 +101,7 @@ export const OutputCard = memo(function OutputCard({ x, y, selected }: At) {
       ports={<ImagePort node={OUTPUT_ID} side="in" />}
     >
       <div className="grid min-h-[200px] place-items-center bg-black [&_canvas]:!h-auto [&_canvas]:!w-full">
-        {source ? <CanvasHost className="w-full" /> : <span className="text-[11.5px] text-fg3">{T('이미지나 영상을 불러오면 여기에 결과가 보입니다')}</span>}
+        {source && docked ? <MiniPreview k="output" /> : source ? <CanvasHost className="w-full" /> : <span className="text-[11.5px] text-fg3">{T('이미지나 영상을 불러오면 여기에 결과가 보입니다')}</span>}
       </div>
       <div className="px-3 py-2.5 font-mono text-[10px] text-fg3">60 FPS · WEBGL2 · Studio · {T('Export 결과')}</div>
     </NodeFrame>

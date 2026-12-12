@@ -21,6 +21,8 @@ import { DEFAULT_MIX } from '../fx/params';
 import { useStore, useT } from '../state/store';
 import type { HudLink, HudMode, HudShape, NodeType, ReactSource, ShaderKind } from '../state/types';
 import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch, Toggle } from './controls';
+import { EffectMask } from './EffectMask';
+
 export const NODE_LABEL: Record<NodeType, string> = {
   stretch: 'Grid Stretch',
   typo: 'Swiss Typo',
@@ -262,7 +264,11 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
   const t = useT();
   const a = useStore.getState();
   const node = nodes.find((n) => n.id === (nodeId ?? sel)) ?? nodes.find((n) => n.enabled) ?? nodes[0];
-  if (!node?.shader) return null;
+  if (!node?.shader) return (
+    <Section title="Shader Stack">
+      <Btn onClick={() => a.addShader()}><Plus size={12} /> {t('레이어')}</Btn>
+    </Section>
+  );
   const st = node.shader;
   const def = SHADER_DEFS[st.kind];
   return (
@@ -325,6 +331,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
         <p className="text-[11.5px] text-fg3">{t(def.blurb)}</p>
         <Slider label="Mix" value={st.mix} min={0} max={1} def={DEFAULT_MIX[def.cat]} onChange={(v) => a.setShaderMix(node.id, v)} />
       </Section>
+      <div id="inspector-mask"><EffectMask key={node.id} node={node} /></div>
       <Section title={def.label}>
         {def.params.map((d) =>
           d.options ? (

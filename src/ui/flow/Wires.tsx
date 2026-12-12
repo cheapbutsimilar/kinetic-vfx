@@ -13,6 +13,7 @@ const STYLE = `
 export const Wires = memo(function Wires({ edges, mods }: { edges: ImgEdge[]; mods: ModEdge[] }) {
   const ctl = useFlow();
   const paths = useRef(new Map<string, SVGPathElement>());
+  const groups = useRef(new Map<string, SVGGElement>());
   const preview = useRef<SVGPathElement>(null);
   const list = useRef({ edges, mods });
   list.current = { edges, mods };
@@ -22,12 +23,15 @@ export const Wires = memo(function Wires({ edges, mods }: { edges: ImgEdge[]; mo
       const A = ctl.anchors();
       const { edges: es, mods: ms } = list.current;
       for (const e of es) {
-        const el = paths.current.get(e.id);
+        const group = groups.current.get(e.id);
         const a = A.get(anchorOut(e.from));
         const b = A.get(anchorIn(e.to));
-        if (!el) continue;
-        if (a && b) el.setAttribute('d', wirePath(a, b));
-        else el.removeAttribute('d');
+        if (!group) continue;
+        group.style.display = a && b ? '' : 'none';
+        if (!a || !b) continue;
+        const d = wirePath(a, b);
+        group.querySelectorAll('path').forEach((path) => path.setAttribute('d', d));
+        group.querySelector('g')?.setAttribute('transform', `translate(${(a.x + b.x) / 2} ${(a.y + b.y) / 2})`);
       }
       for (const m of ms) {
         const el = paths.current.get(`m:${m.id}`);
@@ -71,16 +75,20 @@ export const Wires = memo(function Wires({ edges, mods }: { edges: ImgEdge[]; mo
     <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width="1" height="1" aria-hidden="true" data-flow-wires="">
       <style>{STYLE}</style>
       {edges.map((e) => (
-        <path
-          key={e.id}
-          ref={ref(e.id)}
-          fill="none"
-          stroke={e.color}
-          strokeWidth={e.dim ? 1.25 : 1.75}
-          strokeOpacity={e.dim ? 0.35 : 1}
-          strokeDasharray={e.dim ? '5 6' : undefined}
-          strokeLinecap="round"
-        />
+        <g key={e.id} data-wire-from={e.from} data-wire-to={e.to}
+          ref={(el) => { if (el) groups.current.set(e.id, el); else groups.current.delete(e.id); }}
+          className="group pointer-events-auto cursor-pointer">
+          <title>Insert on wire</title>
+          <path fill="none" stroke="transparent" strokeWidth={18} vectorEffect="non-scaling-stroke" />
+          <path fill="none" stroke={e.color} strokeWidth={e.dim ? 1.25 : 1.75}
+            strokeOpacity={e.dim ? 0.35 : 1} strokeDasharray={e.dim ? '5 6' : undefined}
+            className="group-hover:stroke-accent" />
+          <g className="text-fg2 group-hover:text-accent">
+            <circle r="16" fill="#18181b" stroke="currentColor" />
+            <line pointerEvents="none" x1="-7" x2="7" stroke="currentColor" strokeWidth="2" />
+            <line pointerEvents="none" y1="-7" y2="7" stroke="currentColor" strokeWidth="2" />
+          </g>
+        </g>
       ))}
       {mods.map((m) => (
         <path key={m.id} ref={ref(`m:${m.id}`)} className="fx-mod" fill="none" stroke={m.color} strokeWidth={1.5} strokeDasharray="6 5" strokeLinecap="round" />

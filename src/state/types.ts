@@ -20,7 +20,16 @@ export type ExtShaderKind =
   | 'sketch'
   | 'mosaic'
   | 'lego'
-  | 'disco';
+  | 'disco'
+  | 'exposure'
+  | 'levels'
+  | 'hueSat'
+  | 'grade'
+  | 'overlay'
+  | 'transform'
+  | 'blurGrain'
+  | 'feedback'
+  | 'displace';
 
 export type ShaderKind = CoreShaderKind | ExtShaderKind;
 
@@ -28,6 +37,9 @@ export type NodeType = 'stretch' | 'typo' | 'shader' | 'hud';
 
 export interface ShaderState {
   kind: ShaderKind;
+  /** 원본 크기와 무관한 정규화된 좌표. 각 셰이더가 독립적인 스트로크를 가진다. */
+  brush?: number[][];
+  mediaId?: string;
   /** 원본과의 블렌드 0..1 */
   mix: number;
   /** 숫자 파라미터 (shaderDefs 의 key) */
@@ -138,8 +150,16 @@ export interface Branch {
   pipeline: PipeNode[];
 }
 
-/** 실시간 데이터 패칭 소스 — Audio 노드(bass/treble/level)·TrackingHUD 노드(motion/trackX/trackY) 출력 포트 */
-export type ModSource = 'bass' | 'treble' | 'level' | 'motion' | 'trackX' | 'trackY';
+/** 오디오와 독립된 타임라인 기반 LFO */
+export const WAVEFORMS = ['Sine', 'Triangle', 'Pulse', 'Random', 'Noise', 'Sawtooth'] as const;
+export interface Oscillator {
+  wave: typeof WAVEFORMS[number];
+  speed: number;
+  phase: number;
+}
+export const DEFAULT_LFO: Oscillator = { wave: 'Sine', speed: 1, phase: 0 };
+
+export type ModSource = 'lfo' | 'bass' | 'treble' | 'level' | 'motion' | 'trackX' | 'trackY';
 
 /** 신호 → 파라미터 와이어. value = base + amount × (max − min) × signal (범위로 클램프) */
 export interface ModWire {
@@ -177,6 +197,7 @@ export interface Doc {
   loose: PipeNode[];
   /** 신호 → 파라미터 와이어 */
   mods: ModWire[];
+  lfo?: Oscillator;
   /** Flow 캔버스 노드 좌표(월드 px). 없으면 자동 배치 */
   layout: Record<string, NodePos>;
   stretch: StretchParams;

@@ -1,15 +1,17 @@
 // 실시간 데이터 패칭: Audio(bass/treble/level)·TrackingHUD(motion/trackX/trackY) 신호를 노드 파라미터에 와이어링한다.
 // 렌더러가 매 프레임 uniform 값을 계산할 때 적용한다 — Doc 은 바꾸지 않는다(캐시·undo 에 영향 없음).
+import { maskControls } from '../fx/params';
 import { SHADER_DEFS } from '../state/shaderDefs';
-import type { Doc, ModSource, ModWire, PipeNode } from '../state/types';
+import { DEFAULT_LFO, type Doc, type ModSource, type ModWire, type PipeNode } from '../state/types';
 import type { Track } from './tracker';
 
 /** 프레임마다 갱신되는 0..1 신호 */
 export type Signals = Record<ModSource, number>;
 
-export const ZERO_SIGNALS: Signals = { bass: 0, treble: 0, level: 0, motion: 0, trackX: 0.5, trackY: 0.5 };
+export const ZERO_SIGNALS: Signals = { lfo: 0, bass: 0, treble: 0, level: 0, motion: 0, trackX: 0.5, trackY: 0.5 };
 
-export const MOD_SOURCES: { src: ModSource; label: string; from: 'audio' | 'track' }[] = [
+export const MOD_SOURCES: { src: ModSource; label: string; from: 'audio' | 'track' | 'lfo' }[] = [
+  { src: 'lfo', label: 'LFO', from: 'lfo' },
   { src: 'bass', label: 'Bass', from: 'audio' },
   { src: 'treble', label: 'Treble', from: 'audio' },
   { src: 'level', label: 'Level', from: 'audio' },
@@ -18,8 +20,28 @@ export const MOD_SOURCES: { src: ModSource; label: string; from: 'audio' | 'trac
   { src: 'trackY', label: 'Track Y', from: 'track' },
 ];
 
+// 무작위 파형도 주기 번호로 결정해 탐색·오프라인 렌더에서 같은 값을 얻는다.
+export function lfoValue(time: number, { wave, speed, phase } = DEFAULT_LFO): number {
+  const tick = time * speed + phase;
+  const i = Math.floor(tick);
+  const t = tick - i;
+  const sample = (n: number) => {
+    const x = Math.sin((n + 1) * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  switch (wave) {
+    case 'Triangle': return 1 - Math.abs(2 * t - 1);
+    case 'Pulse': return t < 0.5 ? 1 : 0;
+    case 'Sawtooth': return t;
+    case 'Random': return sample(i);
+    case 'Noise': return sample(i) + (sample(i + 1) - sample(i)) * t * t * (3 - 2 * t);
+    default: return 0.5 + 0.5 * Math.sin(t * Math.PI * 2);
+  }
+}
+
 export interface ModTarget {
   key: string;
+  def?: number;
   label: string;
   min: number;
   max: number;
@@ -31,7 +53,7 @@ export function modTargets(node: PipeNode): ModTarget[] {
     const def = SHADER_DEFS[node.shader.kind];
     return [
       { key: 'mix', label: 'Mix', min: 0, max: 1 },
-      ...def.params.filter((p) => !p.options && !p.toggle).map((p) => ({ key: p.key, label: p.label, min: p.min, max: p.max })),
+      ...[...def.params, ...maskControls(node.shader.p)].filter((p) => !p.options && !p.toggle && p.key !== 'fxBrush'),
     ];
   }
   if (node.type === 'stretch') {

@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { createServer } from 'vite';
+
+const server = await createServer({
+  server: { host: '127.0.0.1', port: 0, strictPort: false, watch: null },
+  define: { 'import.meta.env.VITE_SUPABASE_URL': '""', 'import.meta.env.VITE_SUPABASE_ANON_KEY': '""' },
+});
+await server.listen();
+let browser;
+try {
+  browser = await chromium.launch({
+    executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined),
+    args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
+  });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const errors = [];
+  let workers = 0;
+  page.on('pageerror', (e) => { errors.push(e.message); console.error(e.message); });
+  page.on('console', (m) => {
+    if (m.type() === 'error' || /GL_INVALID|WebGL: INVALID/.test(m.text())) {
+      errors.push(m.text());
+      console.error(m.text());
+    }
+  });
+  page.on('worker', (w) => { if (w.url().includes('subject.worker')) workers++; });
+  await page.addInitScript(() => {
+    sessionStorage.setItem('fract.entered', '1');
+    localStorage.setItem('fract.v2.doc', JSON.stringify({ v: 2, doc: { pipeline: [] } }));
+  });
+  await page.goto(server.resolvedUrls.local[0]);
+  await page.waitForFunction(() => window.__fract?.store.getState().source?.kind === 'video');
+  await page.evaluate(() => {
+    const s = window.__fract.store.getState();
+    s.ui({ playing: false, zoom: 0.25, tab: 'shader' });
+    s.applyLook('duo-pop');
+  });
+  const btn = (name) => page.getByRole('button', { name, exact: true });
+  const doc = () => page.evaluate(() => window.__fract.store.getState().doc);
+  const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))));
+  assert.ok(await btn('Subject Mask').isDisabled());
+  assert.equal(workers, 0);
+  await page.keyboard.press('2');
+  const flow = page.locator('[data-flow-root]');
+  await flow.waitFor();
+  await settle();
+  const full = (await flow.boundingBox()).width;
+  for (const mode of ['Split View', 'Backdrop', 'Graph Only']) {
+    await page.keyboard.press('Tab');
+    await page.getByTitle('Output preview (Tab)').filter({ hasText: mode }).waitFor();
+    await settle();
+    const width = (await flow.boundingBox()).width;
+    assert.ok(Math.abs(width - full / (mode === 'Split View' ? 2 : 1)) <= 1);
+    assert.ok(await page.evaluate((mode) => {
+      const host = mode === 'Graph Only' ? '[data-node-id="output"]' : '[data-flow-output]';
+      return document.querySelector(host).contains(window.__fract.engine.canvas);
+    }, mode));
+    if (mode === 'Backdrop') {
+      await page.getByLabel('Backdrop opacity').fill('0.65');
+      assert.equal(await page.locator('[data-flow-output]').evaluate((el) => el.style.opacity), '0.65');
+    }
+  }
+  const dirty = () => page.evaluate(() => window.__fract.store.getState().flowSetPos('output', { x: 8500, y: 230 }));
+  const checkLayout = async () => {
+    await settle();
+    assert.deepEqual((await doc()).layout, {});
+    assert.ok(await page.evaluate(() => {
+      const d = window.__fract.store.getState().doc;
+      const ids = ['source', ...d.pipeline.map((n) => n.id), 'output'];
+      const el = (id) => document.querySelector('[data-node-id="' + id + '"]');
+      return ids.slice(1).every((id, i) => Number(el(id).dataset.x) - Number(el(ids[i]).dataset.x) - el(ids[i]).offsetWidth === 96)
+        && +el('lfo').dataset.y === +el('audio').dataset.y + el('audio').offsetHeight + 56;
+    }));
+  };
+  await dirty();
+  await btn('Looks').click();
+  const search = page.locator('aside input').first();
+  await search.fill('r');
+  await search.press('r');
+  assert.equal((await doc()).layout.output.x, 8500);
+  await search.blur();
+  await page.keyboard.press('r');
+  await checkLayout();
+  await dirty();
+  await page.evaluate(() => window.__fract.store.getState().applyLook('luminous-ascii'));
+  await checkLayout();
+  await dirty();
+  await btn('Shuffle').click();
+  await checkLayout();
+  await dirty();
+  await page.evaluate(async () => (await import('/src/ui/actions.ts')).inspire());
+  await checkLayout();
+  console.log('Tab 3단계, R, 검색 입력 예외, Look 전환과 카드 실측 통과');
+
+  await btn('Nodes').click();
+  const palette = page.locator('aside[aria-label="Nodes"] button').filter({ hasText: 'Exposure / Contrast' });
+  const before = await doc();
+  await palette.dragTo(flow, { targetPosition: { x: 32, y: 145 } });
+  assert.equal((await doc()).loose.length, 1);
+  assert.deepEqual((await doc()).pipeline, before.pipeline);
+  const wire = page.locator('[data-wire-from="source"] circle').first();
+  await wire.click();
+  await page.locator('[data-flow-menu] input').fill('feedback loop');
+  await page.keyboard.press('Enter');
+  await settle();
+  assert.equal((await doc()).pipeline[0].shader.kind, 'feedback');
+  await palette.dragTo(wire);
+  await settle();
+  assert.equal((await doc()).pipeline[0].shader.kind, 'exposure');
+  assert.equal((await doc()).loose.length, 1);
+  console.log('빈 캔버스와 와이어 드롭, + 삽입 통과');
+  const sig = page.locator('[data-sig="lfo"]');
+  const target = page.locator('[data-mod-drop]').first();
+  await sig.dragTo(target);
+  await page.locator('[data-flow-menu]').getByText('Exposure EV', { exact: true }).click();
+  assert.ok((await doc()).mods.some((m) => m.src === 'lfo' && m.key === 'ev'));
+  await page.keyboard.press('1');
+  await page.evaluate(async () => {
+    const { engine, store } = window.__fract;
+    await engine.loadUrl('./samples/10-fractured-face.jpg', 'portrait.jpg');
+    store.getState().ui({ playing: false, zoom: 0.25, tab: 'shader' });
+    store.getState().applyLook('duo-pop');
+  });
+  await btn('Subject Mask').click();
+  await btn('Subject Mask ✓').waitFor();
+  const range = await page.evaluate(async () => {
+    const { mask } = (await import('/src/engine/subject.ts')).useSubject.getState();
+    return mask && [mask.some((v) => v < 25), mask.some((v) => v > 220)];
+  });
+  assert.deepEqual(range, [true,true]);
+  await page.getByLabel('Mask Mode').selectOption('0');
+  await btn('Subject Mask').click();
+  assert.equal(workers, 1);
+  console.log('정지 이미지 피사체 추론 및 재사용 통과');
+  await page.getByLabel('Mask Mode').selectOption('4');
+  await page.getByLabel('Shape', { exact: true }).selectOption('2');
+  await page.getByRole('button', { name: /Paint Mask/ }).click();
+  const brush = page.getByRole('dialog').locator('canvas');
+  const box = await brush.boundingBox();
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.65, { steps: 6 });
+  await page.mouse.up();
+  await btn('Done').click();
+  assert.ok((await doc()).pipeline.find((n) => n.shader).shader.brush[0].length > 4);
+  await btn('Image / Video Overlay').click();
+  assert.equal(await page.getByLabel('Mask Mode').inputValue(), '4');
+  assert.ok((await doc()).pipeline.find((n) => n.shader).shader.brush.length);
+  const upload = page.getByLabel('Upload overlay');
+  await upload.setInputFiles('public/samples/thumbs/01-pink-field.jpg');
+  const waitLayer = () => page.waitForFunction(() => window.__fract.store.getState().doc.pipeline.some((n) => n.shader?.mediaId));
+  await waitLayer();
+
+  const render = await page.evaluate(async () => {
+    const { engine, store } = window.__fract;
+    const { SHADER_ORDER, defaultShader } = await import('/src/state/shaderDefs.ts');
+    const { Renderer } = await import('/src/engine/renderer.ts');
+    const { exportLayers } = await import('/src/engine/layers.ts');
+    const { lfoValue } = await import('/src/engine/mods.ts');
+    const { WAVEFORMS } = await import('/src/state/types.ts');
+    const doc = store.getState().doc;
+    await exportLayers(doc);
+    const mediaId = doc.pipeline.find((n) => n.shader?.mediaId).shader.mediaId;
+    const src = document.createElement('canvas');
+    src.width = src.height = 64;
+    const ctx = src.getContext('2d');
+    ctx.fillStyle = '#222222';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#dddddd';
+    ctx.fillRect(32, 0, 32, 64);
+    const r = new Renderer(document.createElement('canvas'), { preserve: true });
+    r.setSource(src, 64, 64, { video: false, hasAlpha: false });
+    r.resize(64, 64);
+    const gl = r.gl;
+    const check = (shader, tracks = []) => {
+      const pipeline = [{ id: 'effect', type: 'shader', enabled: true, shader }];
+      r.render({ ...engine.lastFrame, split: -1, tracks, doc: { ...doc, autoBalance: false, pipeline } });
+      if (gl.getError() !== gl.NO_ERROR) throw Error('WebGL ' + shader.kind);
+    };
+    const pixel = (x, y) => {
+      const p = new Uint8Array(4);
+      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p);
+      return p[1];
+    };
+    try {
+      for (const k of SHADER_ORDER) {
+        const s = { ...defaultShader(k), mediaId };
+        check(s);
+        check({ ...s, p: { ...s.p, fxMask: 4 } });
+      }
+      const masked = (p) => defaultShader('duotone', { mix: 1, p: { fxFeather: 0, ...p },
+        c: { shadow: '#ff0000', mid: '#ff0000', high: '#ff0000' } });
+      check(masked({ fxMask: 1, fxMin: 0.5 }));
+      const luma = [pixel(8,32),pixel(56,32)];
+      check(masked({ fxMask: 4, fxInvert: 1 }));
+      const inverted = [pixel(32,32),pixel(56,32)];
+      check(masked({ fxMask: 3 }), [{ x: 0, y: 0, w: 0.5, h: 0.5 }]);
+      const track = [pixel(8,56),pixel(8,8)];
+      check({ ...masked({ fxMask: 4, fxShape: 2 }), brush: [[0.1,0.25,0.6,0.25]] });
+      const stroke = [pixel(16,48),pixel(16,16)];
+      check(masked({ fxMask: 2, fxColor: 1 }));
+      const edge = [pixel(31,32),pixel(8,32)];
+      const lfo = WAVEFORMS.every((wave) => {
+        const osc = { wave, speed: 1.5, phase: 0.25 };
+        const samples = Array.from({ length: 100 }, (_, i) => lfoValue(i / 60, osc));
+        return new Set(samples).size > 1 && samples.every((v, i) => v >= 0 && v <= 1 && v === lfoValue(i / 60, osc));
+      });
+      return { count: SHADER_ORDER.length, luma, inverted, track, stroke, edge, lfo };
+    } finally { r.dispose(); }
+  });
+  console.log(render);
+  assert.equal(render.count, 33);
+  assert.ok(render.lfo);
+  assert.deepEqual(render.luma, [34,0]);
+  assert.deepEqual(render.inverted, [221,0]);
+  for (const v of [render.track, render.stroke, render.edge]) assert.deepEqual(v, [0,34]);
+
+  const oldId = (await doc()).pipeline.find((n) => n.shader?.mediaId).shader.mediaId;
+  await upload.setInputFiles('public/samples/v4-prism-burst.mp4');
+  await page.waitForFunction((id) => window.__fract.store.getState().doc.pipeline.some((n) => n.shader?.mediaId && n.shader.mediaId !== id), oldId);
+  const movie = await page.evaluate(async () => {
+    const { store } = window.__fract;
+    const { renderMp4 } = await import('/src/engine/export.ts');
+    const { defaultShader } = await import('/src/state/shaderDefs.ts');
+    const s = store.getState();
+    s.mutate((d) => {
+      const make = (kind, p) => ({ id: kind, type: 'shader', enabled: true, shader: defaultShader(kind, { p }) });
+      return { ...d, pipeline: [...d.pipeline, make('exposure', { fxMask: 5 }), make('displace'), make('feedback')],
+        lfo: { wave: 'Sine', speed: 2, phase: 0 }, mods: [{ id: 'test', node: 'displace', key: 'strengthX', src: 'lfo', amount: 0.1 }] };
+    });
+    const { lookFile } = await import('/src/state/lookFile.ts');
+    const { doc } = store.getState();
+    const parsed = lookFile.parse({ format: 'fract-look', version: 1, name: 'Flow', doc, seconds: 1,
+      thumbnail: 'data:image/jpeg;base64,AAAA' }).doc;
+    const layer = (d) => d.pipeline.find((n) => n.shader?.kind === 'overlay').shader;
+    if (layer(parsed).mediaId !== layer(doc).mediaId || layer(parsed).brush[0].length !== layer(doc).brush[0].length ||
+        parsed.lfo.speed !== doc.lfo.speed || parsed.mods[0].src !== 'lfo') throw Error('룩 JSON 복원 오류');
+    const result = await renderMp4({ seconds: 1, fps: s.exp.fps, maxSide: 640, signal: new AbortController().signal, onProgress() {} });
+    const video = document.createElement('video');
+    video.src = URL.createObjectURL(result.blob);
+    await new Promise((resolve, reject) => {
+      video.onloadeddata = resolve;
+      video.onerror = reject;
+    });
+    URL.revokeObjectURL(video.src);
+    return { frames: result.frames, fps: result.fps, duration: video.duration, codec: result.codec,
+      data: [...new Uint8Array(await result.blob.arrayBuffer())] };
+  });
+  assert.equal(movie.frames, 60);
+  assert.equal(movie.fps, 60);
+  assert.ok(Math.abs(movie.duration - 1) < 0.01);
+  if (process.env.FRACT_MOVIE) await writeFile(process.env.FRACT_MOVIE, Buffer.from(movie.data));
+  console.log('MP4', movie.frames, movie.fps, movie.duration, movie.codec);
+  assert.equal(workers, 1);
+  assert.deepEqual(errors, []);
+} finally {
+  await browser?.close();
+  await server.close();
+}

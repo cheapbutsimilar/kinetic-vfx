@@ -9,8 +9,12 @@ import { engine, reactValues } from './engine';
 import { hudToSvg } from './hud';
 import { lookAt } from '../state/markers';
 import { buildCells, type Cell } from './quadtree';
-import { initTrackSig, trackSignals } from './mods';
+import { lfoValue, initTrackSig, trackSignals } from './mods';
 import { T, tf } from '../state/i18n';
+import { exportLayers, syncLayerVideos } from './layers';
+import { needsTracking } from './masks';
+import { segmentSubject } from './subject';
+import { MASK } from '../fx/params';
 import { Renderer, type FrameInput } from './renderer';
 import { toGray, Tracker, type Track } from './tracker';
 import { layoutTypo, typoToSvg } from './typo';
@@ -75,6 +79,13 @@ function assertAlive(r: Renderer): void {
   if (r.contextLost()) throw new Error(glLostMsg());
 }
 
+async function prepareEffects(doc: Doc) {
+  if (engine.image && doc.pipeline.some((n) => n.enabled && n.shader?.p.fxMask === MASK.subject)) {
+    await segmentSubject(engine.image);
+  }
+  return exportLayers(doc);
+}
+
 function stillFrame(doc: Doc, tracks: Track[]): FrameInput {
   const rv = engine.currentReact();
   return {
@@ -126,7 +137,8 @@ export async function exportImage(format: 'png' | 'jpg', scale: number): Promise
   const r = makeRenderer(w, h);
   try {
     const doc = lookAt(st.doc, runtime.time);
-    const hudOn = doc.pipeline.some((n) => n.type === 'hud' && n.enabled);
+    await prepareEffects(doc);
+    const hudOn = doc.pipeline.some(needsTracking);
     r.render(stillFrame(doc, hudOn ? engine.tracker.visible(doc.hud.maxBlobs) : []));
     assertAlive(r);
     const blob = await new Promise<Blob | null>((res) =>
@@ -213,7 +225,8 @@ export async function exportSvg(): Promise<void> {
     const r = makeRenderer(Math.round(W * k), Math.round(H * k));
     try {
       const raster: Doc = { ...doc, pipeline: doc.pipeline.filter((n) => n.type !== 'typo' && n.type !== 'hud') };
-      r.render(stillFrame(raster, []));
+      await prepareEffects(raster);
+      r.render(stillFrame(raster, engine.tracker.visible(doc.hud.maxBlobs)));
       assertAlive(r);
       out += `  <image id="shader-raster" width="${W}" height="${H}" preserveAspectRatio="none" href="${r.canvas.toDataURL('image/jpeg', 0.9)}"/>\n`;
     } finally {
@@ -585,6 +598,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   let r: Renderer | null = null;
   let venc: VideoEncoder | null = null;
   try {
+    syncLayerVideos(restoreTime, false);
     // 오디오는 영상 루프 전에 전부 인코딩해 둔다 — 실패하면 오디오 트랙만 조용히 빠진다.
     let audioChunks: AudioChunk[] = [];
     if (audioPlan && buffer) {
@@ -633,6 +647,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     const tracker = new Tracker();
     const spectrum = new Spectrum();
     const mono = new Float32Array(FFT_SIZE);
+    let overlays = new Set<HTMLVideoElement>();
     let previous: Doc | undefined;
     let cells: Cell[] = [];
     let cellsVersion = 0;
@@ -665,7 +680,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         r.clearHistory();
         tracker.reset();
         tsig = initTrackSig();
-        hudOn = doc.pipeline.some(n => n.type === 'hud' && n.enabled) ||
+        overlays = await prepareEffects(doc);
+        hudOn = doc.pipeline.some(needsTracking) ||
           doc.mods.some(m => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
       }
       const rc = doc.reactive;
@@ -675,6 +691,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         await seekVideo(video, t % (video.duration || 1), signal);
         r.updateVideo(video);
       }
+
+      for (const layer of overlays) await seekVideo(layer, t % layer.duration, signal);
 
       if (buffer) spectrum.process(sliceMono(buffer, t, mono), buffer.sampleRate, rc, dt);
       else spectrum.synth(loop, rc, dt);
@@ -714,7 +732,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         tracks,
         split: -1,
         liveStroke: null,
-        signals: { bass: spectrum.bass, treble: spectrum.treble, level: spectrum.level, motion: tsig.motion, trackX: tsig.x, trackY: tsig.y },
+        signals: { lfo: lfoValue(t, doc.lfo), bass: spectrum.bass, treble: spectrum.treble, level: spectrum.level, motion: tsig.motion, trackX: tsig.x, trackY: tsig.y },
       });
       assertAlive(r);
 
@@ -766,6 +784,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     }
     engine.suspended = false;
     useStore.getState().ui({ playing: wasPlaying });
+    syncLayerVideos(restoreTime, wasPlaying, lookAt(st.doc, restoreTime), engine.previewActive ? st.doc : undefined);
   }
 }
 

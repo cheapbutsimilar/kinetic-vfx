@@ -123,16 +123,10 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
     branches: prev?.branches ?? [],
     loose: prev?.loose ?? [],
     mods: prev?.mods ?? [],
-    layout: prev?.layout ?? {},
+    layout: {},
   } as Doc);
   const { branches, loose } = graph;
   const alive = new Set([...graph.pipeline, ...branches.flatMap((b) => b.pipeline), ...loose].map((n) => n.id));
-  const layout: Doc['layout'] = {};
-  // 좌표는 살아 있는 노드·고정 노드(source/audio/output)·분기 출력(out:<branchId>)만 유지한다
-  for (const [id, p] of Object.entries(graph.layout)) {
-    if (alive.has(id) || id === 'source' || id === 'audio' || id === 'output' || id.startsWith('out:')) layout[id] = p;
-  }
-
   return {
     autoBalance: prev?.autoBalance ?? true,
     markersEnabled: prev?.markersEnabled ?? true,
@@ -142,7 +136,8 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
     loose,
     // 룩을 바꿔도 남아 있는 노드에 꽂힌 와이어는 유지한다
     mods: graph.mods.filter((m) => alive.has(m.node)),
-    layout,
+    // 고정 카드와 싱글턴도 새 체인 길이에 맞게 다시 측정·배치한다.
+    layout: {},
     stretch: {
       ...defaultStretch(),
       ...(spec.stretch ?? {}),
@@ -152,6 +147,7 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
     typo: { ...defaultTypo(), ...(spec.typo ?? {}), wordList: prev?.typo.wordList ?? DEFAULT_WORDS },
     hud: { ...defaultHud(), ...(spec.hud ?? {}) },
     reactive,
+    ...(prev?.lfo ? { lfo: prev.lfo } : {}),
     pen: prev?.pen ?? { strokes: [], width: 6 },
     bg: prev?.bg ?? '#09090b',
   };

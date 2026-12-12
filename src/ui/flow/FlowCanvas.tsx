@@ -5,6 +5,8 @@
 // - Space + 좌클릭 드래그 / 휠 클릭 드래그 = 팬, 휠 = 커서 기준 줌
 // - 우클릭: 제자리 메뉴 전용 (우클릭 드래그에는 어떤 동작도 배정하지 않는다 — 웨일 제스처 방어)
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { engine } from '../../engine/engine';
+import { CanvasHost } from '../Stage';
 import { previewHub } from '../../engine/preview';
 import { modTargets } from '../../engine/mods';
 import * as G from '../../state/graph';
@@ -16,7 +18,7 @@ import { NODE_MIME, paletteSpec } from './nodeCatalog';
 import { CARD_W, chainColor, SIG_COLOR } from './constants';
 import { FlowController, FlowCtx, readPos, wirePath, writePos } from './controller';
 import { Menu, type MenuItem } from './ContextMenu';
-import { AudioCard, BranchOutCard, OutputCard, SourceCard } from './FixedNodes';
+import { LfoCard, AudioCard, BranchOutCard, OutputCard, SourceCard } from './FixedNodes';
 import { PipeCard } from './FlowNode';
 import { buildModel, type VNode } from './graphModel';
 import { guardContextMenu, isEmptyCanvas, isInteractive, isTyping } from './input';
@@ -25,7 +27,7 @@ import { canvasMenu, nodeMenu, paramMenu, type MenuEnv } from './menus';
 import { Minimap } from './Minimap';
 import { addNodeAt, autoArrange, chainOf, connectImage, newBranchAt, type AddTarget } from './ops';
 import { QuickAdd } from './QuickAdd';
-import { Toolbar } from './Toolbar';
+import { PREVIEW_MODES, Toolbar } from './Toolbar';
 import { Wires } from './Wires';
 
 interface MenuState {
@@ -53,6 +55,11 @@ let menuSeq = 0;
 export function FlowCanvas() {
   const [ctl] = useState(() => new FlowController());
   const doc = useStore((s) => s.doc);
+  const [modeIndex, setModeIndex] = useState(0);
+  const mode = PREVIEW_MODES[modeIndex];
+  const cycle = useCallback(() => setModeIndex((i) => (i + 1) % PREVIEW_MODES.length), []);
+  const [opacity, setOpacity] = useState(0.4);
+  const output = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -84,17 +91,46 @@ export function FlowCanvas() {
     ctl.vp.fit(boundsOf(r));
   }, [ctl]);
   const reset = useCallback(() => ctl.vp.reset(), [ctl]);
-  const arrange = useCallback(() => {
-    autoArrange();
-    requestAnimationFrame(() => requestAnimationFrame(fit));
-  }, [ctl, fit]);
+  const arrange = autoArrange;
+
+  // 카드 크기가 확정되고 ResizeObserver가 새 행 높이를 적용한 다음 화면에 맞춘다.
+  const previousMode = useRef(mode);
+  useLayoutEffect(() => {
+    const changed = previousMode.current !== mode;
+    previousMode.current = mode;
+    if (!changed && Object.keys(doc.layout).length) return;
+    const update = () => {
+      // 좁은 분할창에서는 선택한 카드부터 편집 가능한 크기로 보여 준다. F로 전체 보기.
+      if (changed && mode === 'Split View') {
+        const rects = ctl.rects();
+        const focus = rects.find((r) => r.id === selRef.current) ?? rects.find((r) => r.kind === 'pipe');
+        if (focus) {
+          ctl.vp.fit(focus, 76, 0.72);
+          return;
+        }
+      }
+      fit();
+    };
+    let raf = requestAnimationFrame(() => { raf = requestAnimationFrame(update); });
+    return () => cancelAnimationFrame(raf);
+  }, [mode, doc.layout, fit, ctl]);
+
+  useLayoutEffect(() => {
+    const el = output.current ?? ctl.element(G.OUTPUT_ID);
+    if (!el) return;
+    const sync = () => engine.setViewport(el.clientWidth, output.current ? el.clientHeight : 460);
+    const observer = new ResizeObserver(sync);
+    observer.observe(el);
+    sync();
+    return () => observer.disconnect();
+  }, [ctl, mode]);
 
   const env: MenuEnv = useMemo(() => ({ fit, reset, arrange, select: setSelected }), [fit, reset, arrange]);
 
   const openQuick = useCallback(
     (clientX: number, clientY: number, target: AddTarget = { kind: 'free' }, title?: string) => {
       setMenu(null);
-      setQuick({ x: clientX, y: clientY, world: ctl.vp.toWorld(clientX, clientY), target, title });
+      setQuick({ x: clientX, y: clientY, world: ctl.vp.toWorld(clientX, clientY), target, title: title ?? T('미연결 노드 추가') });
     },
     [ctl],
   );
@@ -116,26 +152,40 @@ export function FlowCanvas() {
     previewHub.setActive(true);
     // 디버그·브라우저 테스트용 (개발 서버에서만)
     if (import.meta.env.DEV) (window as unknown as { __fractFlow?: FlowController }).__fractFlow = ctl;
-    let raf = 0;
-    if (!ctl.vp.restored) raf = requestAnimationFrame(() => requestAnimationFrame(fit));
+    if (!ctl.vp.restored && Object.keys(useStore.getState().doc.layout).length) fit();
+    const insertMain = () => {
+      const after = useStore.getState().doc.pipeline.at(-1)?.id ?? G.SOURCE_ID;
+      const rect = r.getBoundingClientRect();
+      openQuick(rect.left + rect.width / 2 - 150, rect.top + rect.height / 3, { kind: 'wire', chain: G.MAIN, after }, 'Insert on Main');
+    };
+    window.addEventListener('fract:insert-main', insertMain);
     const add = (e: Event) => {
-      const spec = paletteSpec((e as CustomEvent<string>).detail);
+      const key = (e as CustomEvent<string>).detail;
+      if (key === G.LFO_ID) {
+        const card = ctl.rects().find((r) => r.id === key);
+        if (card) {
+          setSelected(key);
+          ctl.vp.fit(card, 90);
+        }
+        return;
+      }
+      const spec = paletteSpec(key);
       if (!spec) return;
       const v = ctl.vp.visible();
-      setSelected(addNodeAt(spec, { x: v.x + v.w / 2 - CARD_W.pipe / 2, y: v.y + v.h / 4 }));
+      setSelected(addNodeAt(spec, { x: v.x + v.w / 2 - CARD_W.pipe / 2, y: v.y + v.h / 4 }, { kind: 'free' }, ctl.sizeOf));
       requestAnimationFrame(fit);
     };
     window.addEventListener('fract:add-node', add);
     const onFit = () => fit();
     window.addEventListener('fract:flow-fit', onFit);
     return () => {
-      cancelAnimationFrame(raf);
+      window.removeEventListener('fract:insert-main', insertMain);
       window.removeEventListener('fract:add-node', add);
       window.removeEventListener('fract:flow-fit', onFit);
       previewHub.setActive(false);
       ctl.dispose();
     };
-  }, [ctl, fit]);
+  }, [ctl, fit, openQuick]);
 
   // ── 우클릭: 브라우저 메뉴 차단 + 제자리 메뉴 ──
   useEffect(
@@ -221,6 +271,15 @@ export function FlowCanvas() {
         return;
       }
       if (mod || e.altKey) return;
+      if (e.key.toLowerCase() === 'r' || (e.key === 'Tab' && !e.shiftKey)) {
+        if (e.isComposing || s.busy || s.exportOpen || document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        if (!e.repeat) {
+          if (e.key === 'Tab') cycle();
+          else arrange();
+        }
+        return;
+      }
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (!sel) return;
         e.preventDefault();
@@ -248,7 +307,7 @@ export function FlowCanvas() {
       window.removeEventListener('keydown', keys);
       window.removeEventListener('blur', blur);
     };
-  }, [fit, reset]);
+  }, [fit, reset, cycle, arrange]);
 
   // ── 포인터: 팬 · 노드 드래그 · 배선 ──
   const track = (el: HTMLElement, e: React.PointerEvent, move: (ev: PointerEvent) => void, end: (ev: PointerEvent, cancel: boolean) => void) => {
@@ -372,7 +431,7 @@ export function FlowCanvas() {
         const w = ctl.vp.toWorld(ev.clientX, ev.clientY);
         ctl.setPreview(type === 'in' ? wirePath(w, a) : wirePath(a, w), color, type === 'sig');
         const c = cardAt(ev.clientX, ev.clientY);
-        setHighlight(c && c.dataset.nodeKind !== 'audio' && !(type !== 'in' && c.dataset.nodeKind === 'source') ? c : null);
+        setHighlight(c && c.dataset.nodeKind !== 'audio' && c.dataset.nodeKind !== 'lfo' && !(type !== 'in' && c.dataset.nodeKind === 'source') ? c : null);
       },
       (ev, cancel) => {
         ctl.setPreview(null);
@@ -429,6 +488,13 @@ export function FlowCanvas() {
     );
   };
 
+  const wireTarget = (el: Element): AddTarget | undefined => {
+    const wire = el.closest<SVGGElement>('[data-wire-from]');
+    if (!wire) return;
+    const chain = chainOf(doc, wire.dataset.wireTo!);
+    return chain ? { kind: 'wire', chain, after: wire.dataset.wireFrom! } : undefined;
+  };
+
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button === 2) return; // 우클릭은 메뉴 전용 (가드가 이미 막는다)
     const t = e.target as Element;
@@ -443,6 +509,12 @@ export function FlowCanvas() {
     if (space.current.down) {
       e.preventDefault();
       startPan(e);
+      return;
+    }
+    const wire = wireTarget(t);
+    if (wire) {
+      e.preventDefault();
+      openQuick(e.clientX, e.clientY, wire, T('와이어에 삽입'));
       return;
     }
     const port = t.closest<HTMLElement>('[data-port]');
@@ -477,7 +549,8 @@ export function FlowCanvas() {
 
   const onQuickPick = (spec: G.NewNodeSpec) => {
     if (!quick) return;
-    const id = addNodeAt(spec, quick.world, quick.target);
+    const id = addNodeAt(spec, quick.world, quick.target, ctl.sizeOf);
+    if (quick.target.kind === 'wire') requestAnimationFrame(fit);
     if (id) setSelected(id);
   };
 
@@ -487,10 +560,12 @@ export function FlowCanvas() {
     switch (v.kind) {
       case 'source':
         return <SourceCard key={v.id} x={p.x} y={p.y} selected={sel} />;
+      case 'lfo':
+        return <LfoCard key={v.id} x={p.x} y={p.y} selected={sel} />;
       case 'audio':
         return <AudioCard key={v.id} x={p.x} y={p.y} selected={sel} />;
       case 'output':
-        return <OutputCard key={v.id} x={p.x} y={p.y} selected={sel} />;
+        return <OutputCard docked={modeIndex !== 0} key={v.id} x={p.x} y={p.y} selected={sel} />;
       case 'branchOut':
         return <BranchOutCard key={v.id} branch={v.branch!} x={p.x} y={p.y} selected={sel} color={chainColor(v.row)} />;
       default: {
@@ -515,6 +590,14 @@ export function FlowCanvas() {
 
   return (
     <FlowCtx.Provider value={ctl}>
+      {mode !== 'Graph Only' && (
+        <div ref={output} data-flow-output={mode}
+          className={cx('pointer-events-none absolute inset-y-0 left-0 overflow-hidden bg-black',
+            mode === 'Split View' ? 'w-1/2 border-r border-line2' : 'w-full')}
+          style={{ opacity: mode === 'Backdrop' ? opacity : 1 }}>
+          <CanvasHost className="h-full w-full [&_canvas]:!h-full [&_canvas]:!w-full [&_canvas]:object-contain" />
+        </div>
+      )}
       <div
         ref={root}
         data-flow-root=""
@@ -528,7 +611,7 @@ export function FlowCanvas() {
           if (!spec) return;
           e.preventDefault();
           const point = ctl.vp.toWorld(e.clientX, e.clientY);
-          const id = addNodeAt(spec, { x: point.x - CARD_W.pipe / 2, y: point.y - 22 });
+          const id = addNodeAt(spec, { x: point.x - CARD_W.pipe / 2, y: point.y - 22 }, wireTarget(e.target as Element), ctl.sizeOf);
           setSelected(id);
           // 충돌을 피해 화면 아래로 이동한 경우 새 카드의 헤더를 보여 준다.
           requestAnimationFrame(() => {
@@ -541,7 +624,8 @@ export function FlowCanvas() {
             }
           });
         }}
-        className={cx('kx-dots absolute inset-0 touch-none select-none overflow-hidden bg-app', panning && '!cursor-grabbing')}
+        className={cx('kx-dots absolute inset-y-0 right-0 touch-none select-none overflow-hidden',
+          mode === 'Split View' ? 'left-1/2' : 'left-0', mode !== 'Backdrop' && 'bg-app', panning && '!cursor-grabbing')}
         onPointerDown={onPointerDown}
         onDoubleClick={onDoubleClick}
       >
@@ -549,23 +633,24 @@ export function FlowCanvas() {
           <Wires edges={edges} mods={mods} />
           {model.nodes.map(card)}
         </div>
-        <Toolbar
-          onAdd={() => {
-            const r = root.current!.getBoundingClientRect();
-            openQuick(r.left + r.width / 2 - 150, r.top + r.height / 3);
-          }}
-          onBranch={() => {
-            const v = ctl.vp.visible();
-            setSelected(G.branchOutId(newBranchAt({ x: v.x + v.w / 2 - 150, y: v.y + v.h / 2 - 100 })));
-          }}
-          onArrange={arrange}
-          onFit={fit}
-          onReset={reset}
-        />
         <Minimap />
-        {menu && <Menu key={menu.seq} x={menu.x} y={menu.y} title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
-        {quick && <QuickAdd x={quick.x} y={quick.y} title={quick.title} onPick={onQuickPick} onClose={() => setQuick(null)} />}
       </div>
+      <Toolbar
+        mode={mode} onCycle={cycle} opacity={opacity} onOpacity={setOpacity}
+        onAdd={() => {
+          const r = root.current!.getBoundingClientRect();
+          openQuick(r.left + r.width / 2 - 150, r.top + r.height / 3);
+        }}
+        onBranch={() => {
+          const v = ctl.vp.visible();
+          setSelected(G.branchOutId(newBranchAt({ x: v.x + v.w / 2 - 150, y: v.y + v.h / 2 - 100 })));
+        }}
+        onArrange={arrange}
+        onFit={fit}
+        onReset={reset}
+      />
+      {menu && <Menu key={menu.seq} x={menu.x} y={menu.y} title={menu.title} items={menu.items} onClose={() => setMenu(null)} />}
+      {quick && <QuickAdd x={quick.x} y={quick.y} title={quick.title} onPick={onQuickPick} onClose={() => setQuick(null)} />}
     </FlowCtx.Provider>
   );
 }

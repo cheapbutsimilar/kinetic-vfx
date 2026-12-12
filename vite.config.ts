@@ -6,6 +6,8 @@ import tailwindcss from '@tailwindcss/vite';
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  // 첫 AI 워커 요청으로 개발 서버가 페이지 전체를 다시 로드하지 않게 한다.
+  optimizeDeps: { include: ['onnxruntime-web/wasm'] },
   build: { target: 'es2022', sourcemap: false },
   server: { port: 5183, strictPort: true },
 });

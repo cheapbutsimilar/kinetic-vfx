@@ -9,14 +9,17 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test:studio": "node tests/studio.mjs",
-    "test:sync": "node tests/sync.mjs"
+    "test:sync": "node tests/sync.mjs",
+    "test:flow": "node tests/flow.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
+    "@rmbg/model-u2netp": "0.0.1",
     "@supabase/supabase-js": "^2.120.0",
     "lucide-react": "^1.89.0",
     "mp4-muxer": "^5.2.2",
+    "onnxruntime-web": "1.22.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7",

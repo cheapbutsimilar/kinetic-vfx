@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { SHADER_ORDER } from './shaderDefs';
 import { normalizeDoc } from './presets';
-import type { Doc } from './types';
+import { WAVEFORMS, type Doc } from './types';
 
 const num = z.number();
 const unit = num.min(0).max(1);
@@ -19,6 +19,8 @@ const node = z
       .object({
         kind: z.enum(SHADER_ORDER),
         mix: unit,
+        mediaId: id.optional(),
+        brush: z.array(z.array(unit)).optional(),
         p: z.record(id, num.min(-1e5).max(1e5)),
         c: z.record(id, color),
       })
@@ -34,10 +36,11 @@ const graph = z.object({
   loose: z.array(node),
   branches: z.array(z.object({ id, name: z.string(), pipeline: z.array(node) })),
   layout: z.record(id, z.object({ x: num, y: num })),
+  lfo: z.object({ wave: z.enum(WAVEFORMS), speed: num.min(0).max(20), phase: unit }).optional(),
   mods: z.array(
     z.object({
       id,
-      src: z.enum(['bass', 'level', 'treble', 'trackX', 'trackY', 'motion']),
+      src: z.enum(['bass', 'level', 'treble', 'trackX', 'trackY', 'motion', 'lfo']),
       node: id,
       key: id,
       amount: num.min(-1).max(1),

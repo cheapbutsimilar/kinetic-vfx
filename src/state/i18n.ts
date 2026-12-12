@@ -22,6 +22,13 @@ export const writeLang = (l: Lang): void => {
 
 /** 한국어 원문 → 영어. 값이 없으면 원문(한국어)을 그대로 쓴다 */
 const DICT: Record<string, string> = {
+  '피사체를 분리할 수 없습니다. 다시 시도하세요.': 'Could not segment the subject. Please try again.',
+  '정지 이미지에서만 사용할 수 있습니다': 'Available for still images only',
+  '피사체 분리 중…': 'Segmenting subject…',
+  '피사체 누끼': 'Subject Mask',
+  '마스크 그리기': 'Paint Mask',
+  '브러시 지우기': 'Clear Brush',
+  '라이브러리에 추가': 'Add to Library',
   // ── 공통 ────────────────────────────────────────────────────────────
   '캔버스로 드래그하거나 눌러서 추가': 'Drag onto the canvas or click to add',
   '이 노드 적용 전후 비교': 'Compare before and after this node',
@@ -46,7 +53,9 @@ const DICT: Record<string, string> = {
   '셰이더': 'Shader',
   '노드': 'Node',
   '분기': 'Branch',
-  '정렬': 'Tidy',
+  '미연결 노드 추가': 'Add Unconnected',
+  '와이어에 삽입': 'Insert on wire',
+  '클릭 또는 빈 곳에 드롭하면 미연결 노드가 됩니다. 와이어에 놓거나 +를 눌러 연결하세요.': 'Click or drop on empty space to add unconnected. Drop on a wire or click its + to insert.',
   '위로 (먼저 적용)': 'Move up (applied first)',
   '아래로 (나중에 적용)': 'Move down (applied later)',
   '레이어 끄기': 'Turn layer off',
@@ -271,7 +280,7 @@ const DICT: Record<string, string> = {
   '{a} 신호 — 다른 노드 카드로 끌어 파라미터에 연결': '{a} signal — drag onto another node card to wire it to a parameter',
   '노드 메뉴': 'Node menu',
   '실시간 변조값': 'Live modulated value',
-  'Audio · TrackingHUD 신호 포트를 이 카드로 끌어 파라미터에 연결': 'Drag an Audio · TrackingHUD signal port onto this card to wire it to a parameter',
+  'Audio · LFO · TrackingHUD 신호 포트를 이 카드로 끌어 파라미터에 연결': 'Drag an Audio · LFO · TrackingHUD signal port onto this card to wire it to a parameter',
   '와이어 해제': 'Remove wire',
   '노드 빠르게 추가': 'Quick-add a node',
   '노드 검색 (ascii, glow, dither…)': 'Search nodes (ascii, glow, dither…)',
@@ -289,7 +298,7 @@ const DICT: Record<string, string> = {
   '새 분기 (병렬 비교)': 'New branch (parallel compare)',
   '노드 추가': 'Add node',
   '미디어 업로드 / 교체': 'Upload / replace media',
-  '자동 정렬': 'Tidy layout',
+  '자동 정렬': 'Auto Arrange',
   '화면에 맞추기 (Fit)': 'Fit to screen',
   '오디오 불러오기': 'Load audio',
   '바이패스 (끄기)': 'Bypass (off)',

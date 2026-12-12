@@ -127,6 +127,7 @@ export function Select<T extends string | number>({
       <span className="text-[12px] text-fg2">{label}</span>
       <select
         className="h-7 max-w-[150px] rounded-md border border-line bg-s2 px-2 text-[12px] text-fg outline-none hover:border-line2"
+        aria-label={label}
         value={String(value)}
         onChange={(e) => {
           const raw = e.target.value;

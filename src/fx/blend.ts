@@ -4,6 +4,22 @@ import { FX } from '../engine/glsl';
 import { col, f, sel, type FxModule } from './params';
 import { LIB_B } from './libB';
 
+export const BLEND = `vec3 blendB(vec3 b, vec3 l) {
+  if (u_mode < 0.5) return l;                                               // Normal
+  if (u_mode < 1.5) return b * l;                                           // Multiply
+  if (u_mode < 2.5) return 1.0 - (1.0 - b) * (1.0 - l);                     // Screen
+  if (u_mode < 3.5) {                                                       // Overlay
+    vec3 lo = 2.0 * b * l, hi = 1.0 - 2.0 * (1.0 - b) * (1.0 - l);
+    return mix(lo, hi, step(0.5, b));
+  }
+  if (u_mode < 4.5) return (1.0 - 2.0 * l) * b * b + 2.0 * l * b;          // Soft Light
+  if (u_mode < 5.5) return abs(b - l);                                      // Difference
+  if (u_mode < 6.5) return min(b + l, 1.0);                                 // Add
+  if (u_mode < 7.5) return max(b - l, 0.0);                                 // Subtract
+  if (u_mode < 8.5) return setLumB(setSatB(l, satB(b)), luma(b));           // Hue
+  return setLumB(l, luma(b));                                               // Color
+}`;
+
 const MAIN = `${FX}${LIB_B}
 uniform float u_layer;
 uniform float u_mode;
@@ -35,21 +51,7 @@ vec3 layerAt(vec2 uv, out float a) {
   return texture(u_tex, vec2(1.0 - uv.x, uv.y)).rgb;            // 미러
 }
 
-vec3 blendB(vec3 b, vec3 l) {
-  if (u_mode < 0.5) return l;                                               // Normal
-  if (u_mode < 1.5) return b * l;                                           // Multiply
-  if (u_mode < 2.5) return 1.0 - (1.0 - b) * (1.0 - l);                     // Screen
-  if (u_mode < 3.5) {                                                       // Overlay
-    vec3 lo = 2.0 * b * l, hi = 1.0 - 2.0 * (1.0 - b) * (1.0 - l);
-    return mix(lo, hi, step(0.5, b));
-  }
-  if (u_mode < 4.5) return (1.0 - 2.0 * l) * b * b + 2.0 * l * b;          // Soft Light
-  if (u_mode < 5.5) return abs(b - l);                                      // Difference
-  if (u_mode < 6.5) return min(b + l, 1.0);                                 // Add
-  if (u_mode < 7.5) return max(b - l, 0.0);                                 // Subtract
-  if (u_mode < 8.5) return setLumB(setSatB(l, satB(b)), luma(b));           // Hue
-  return setLumB(l, luma(b));                                               // Color
-}
+${BLEND}
 
 void main() {
   vec3 base = texture(u_tex, v_uv).rgb;
