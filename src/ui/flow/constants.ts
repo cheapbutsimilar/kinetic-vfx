@@ -50,3 +50,6 @@ export const chainColor = (i: number): string => CHAIN_COLOR[i % CHAIN_COLOR.len
 
 /** 뷰포트 저장 키 */
 export const VIEW_KEY = 'fract.flow.view';
+
+/** Split View 좌우 비율 저장 키 (0~1, 좌측 프리뷰 폭) */
+export const SPLIT_KEY = 'fract.flow.split';

@@ -65,6 +65,66 @@ try {
       assert.equal(await page.locator('[data-flow-output]').evaluate((el) => el.style.opacity), '0.65');
     }
   }
+  // Split View 경계선 드래그 — 좌측 프리뷰 폭이 실제로 바뀌고, 비율이 저장되며, 더블클릭하면 50% 로 돌아온다.
+  await page.keyboard.press('Tab'); // Backdrop → Graph Only
+  await modeButton.filter({ hasText: 'Graph Only' }).waitFor();
+  await page.keyboard.press('Tab'); // Graph Only → Split View
+  await modeButton.filter({ hasText: 'Split View' }).waitFor();
+  await settle();
+  const output = page.locator('[data-flow-output]');
+  const splitHandle = page.locator('[data-flow-split]');
+  const preview = () => output.evaluate((el) => el.getBoundingClientRect().width);
+  const splitView = () => page.evaluate(() => {
+    const host = document.querySelector('[data-flow-output]');
+    return { engine: window.__fract.engine.vw, host: host.clientWidth };
+  });
+  // 프리뷰 엔진 뷰포트가 좌측 패널의 새 폭을 따라갔는지 (보더 1px 제외)
+  const previewFollows = async (w) => {
+    const v = await splitView();
+    assert.equal(v.engine, v.host);
+    assert.ok(Math.abs(v.host - w) <= 2, `엔진 ${v.host} vs 패널 ${w}`);
+  };
+  const dragSplit = async (dx) => {
+    const h = await splitHandle.boundingBox();
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(h.x + h.width / 2 + dx, h.y + h.height / 2, { steps: 10 });
+    await page.mouse.up();
+    await settle();
+  };
+  assert.equal(await splitHandle.evaluate((el) => getComputedStyle(el).cursor), 'col-resize');
+  const half = await preview();
+  assert.ok(Math.abs(half - full / 2) <= 1);
+  await previewFollows(half);
+  await dragSplit(-200);
+  const narrow = await preview();
+  assert.ok(Math.abs(narrow - (half - 200)) <= 2, `드래그 후 프리뷰 ${narrow} vs ${half - 200}`);
+  assert.ok(Math.abs((await flow.boundingBox()).width - (full - narrow)) <= 2);
+  // 좌측 프리뷰 엔진과 우측 Flow 뷰포트가 새 폭을 따라간다
+  await previewFollows(narrow);
+  assert.ok(Math.abs(await page.evaluate(() => window.__fractFlow.vp.size().w) - (full - narrow)) <= 1);
+  assert.ok(Math.abs((await page.evaluate(() => Number(localStorage.getItem('fract.flow.split')))) - narrow / full) < 0.01);
+  // 모드를 나갔다 Split View 로 돌아와도 마지막 비율 유지
+  await page.keyboard.press('Tab'); // Split View → Backdrop
+  await modeButton.filter({ hasText: 'Backdrop' }).waitFor();
+  await page.keyboard.press('Tab'); // Backdrop → Graph Only
+  await modeButton.filter({ hasText: 'Graph Only' }).waitFor();
+  await page.keyboard.press('Tab'); // Graph Only → Split View
+  await modeButton.filter({ hasText: 'Split View' }).waitFor();
+  await settle();
+  assert.ok(Math.abs((await preview()) - narrow) <= 2);
+  // 최대 75% 클램프 — 그 이상 끌어도 더 넓어지지 않는다
+  await dragSplit(full * 0.6);
+  assert.ok(Math.abs((await preview()) - full * 0.75) <= 2);
+  // 더블클릭 → 50% 복귀
+  await splitHandle.dblclick();
+  await settle();
+  assert.ok(Math.abs((await preview()) - half) <= 1);
+  assert.equal(await page.evaluate(() => Number(localStorage.getItem('fract.flow.split'))), 0.5);
+  await page.keyboard.press('Tab'); // Split View → Backdrop (이어지는 검사는 기존과 같은 모드에서)
+  await modeButton.filter({ hasText: 'Backdrop' }).waitFor();
+  await settle();
+  console.log('Split View 경계선 드래그 · 비율 저장 · 75% 클램프 · 더블클릭 50% 복귀 통과');
   const dirty = () => page.evaluate(() => window.__fract.store.getState().flowSetPos('output', { x: 8500, y: 230 }));
   const checkLayout = async () => {
     await settle();
