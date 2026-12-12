@@ -2,6 +2,7 @@ import { Download, Power, Redo2, SquareSplitHorizontal, Undo2, ZoomIn, ZoomOut }
 import { useCallback, useEffect, useRef } from 'react';
 import { onFrame, runtime } from '../state/runtime';
 import { useStore, useT, type View } from '../state/store';
+import { LibraryControls } from './LibraryControls';
 import { BrandLogo } from './Brand';
 import { cx, IconBtn } from './controls';
 import { ExportPopover } from './ExportPopover';
@@ -35,7 +36,7 @@ function Fps() {
     });
   }, []);
   return (
-    <span ref={ref} className="hidden font-mono text-[10.5px] tabular-nums text-fg3 lg:inline" title={t('렌더 루프 프레임레이트 / 프레임당 CPU 시간')}>
+    <span ref={ref} className="hidden font-mono text-[10.5px] tabular-nums text-fg3 xl:inline" title={t('렌더 루프 프레임레이트 / 프레임당 CPU 시간')}>
       — FPS
     </span>
   );
@@ -152,9 +153,10 @@ export function TopBar() {
         </IconBtn>
       </div>
 
-      <div className="flex flex-1 items-center justify-end gap-3">
+      <div className="flex flex-1 items-center justify-end gap-2">
         <Fps />
         <LangToggle />
+        <LibraryControls />
         <button
           type="button"
           data-export-btn

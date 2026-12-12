@@ -3,7 +3,7 @@ import * as G from '../../state/graph';
 import { useStore } from '../../state/store';
 import type { Doc, NodePos } from '../../state/types';
 import { CARD_W, COL_GAP } from './constants';
-import { autoLayout, keepPlaced, resolvePositions, type SizeFn } from './layout';
+import { keepPlaced, resolvePositions } from './layout';
 
 const st = () => useStore.getState();
 
@@ -151,8 +151,7 @@ export function branchFrom(nodeId: string): string | null {
   return st().flowAddBranch(nodeId);
 }
 
-/** 자동 정렬: 측정 크기로 전체를 다시 배치해 한 번에 커밋 */
-export function autoArrange(size: SizeFn): void {
-  const doc = st().doc;
-  st().flowSetLayout(autoLayout(doc, size));
+/** 수동 좌표를 지워 이후 높이 변화에도 자동 배치를 유지한다. */
+export function autoArrange(): void {
+  st().mutate((d) => ({ ...d, layout: {} }), { fresh: true });
 }

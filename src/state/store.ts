@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { DEFAULT_STILL_SECONDS } from './runtime';
 import { create } from 'zustand';
 import * as G from './graph';
 import { bindLang, readLang, tr, writeLang, type Lang } from './i18n';
@@ -69,6 +70,7 @@ interface State {
   shaderSel: string | null;
   source: SourceMeta | null;
   audio: AudioMeta | null;
+  stillSeconds: number;
   playing: boolean;
   thumbs: Record<string, string>;
   toast: string | null;
@@ -147,6 +149,7 @@ type UiPatch = Pick<
   | 'shaderSel'
   | 'source'
   | 'audio'
+  | 'stillSeconds'
   | 'playing'
   | 'thumbs'
   | 'busy'
@@ -223,6 +226,7 @@ export const useStore = create<State>()((set, get) => ({
   shaderSel: null,
   source: null,
   audio: null,
+  stillSeconds: DEFAULT_STILL_SECONDS,
   playing: true,
   thumbs: {},
   toast: null,
@@ -458,7 +462,7 @@ export const useStore = create<State>()((set, get) => ({
   modSet: (id, amount) => get().mutate((d) => G.setModAmount(d, id, amount)),
   modRemove: (id) => get().mutate((d) => G.removeMod(d, id), { fresh: true }),
 
-  ui: (p) => set(p),
+  ui: (p) => set(p.view === 'flow' && get().view !== 'flow' ? { leftOpen: true, ...p } : p),
   setExp: (p) => set((s) => ({ exp: { ...s.exp, ...p } })),
   notify: (msg) => {
     set({ toast: msg });

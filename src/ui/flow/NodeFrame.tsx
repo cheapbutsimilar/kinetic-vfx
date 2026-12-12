@@ -28,7 +28,7 @@ export function NodeFrame({
   y: number;
   selected?: boolean;
   dim?: boolean;
-  tag: string;
+  tag: ReactNode;
   title: ReactNode;
   chip?: string;
   chipColor?: string;
@@ -58,12 +58,12 @@ export function NodeFrame({
         <div
           data-drag-handle=""
           className={cx(
-            'flex h-11 cursor-grab items-center gap-2 rounded-t-xl border-b border-line px-3 active:cursor-grabbing',
+            'flex h-11 cursor-grab items-center gap-1.5 rounded-t-xl border-b border-line px-2 active:cursor-grabbing',
             selected ? 'bg-s2' : 'bg-s1',
           )}
         >
-          <span className="kx-label shrink-0 !text-fg2">{tag}</span>
-          <span className={cx('min-w-0 flex-1 truncate text-[12.5px]', dim ? 'text-fg3 line-through decoration-white/30' : 'text-fg')}>{title}</span>
+          {tag}
+          <span title={typeof title === 'string' ? title : undefined} className={cx('min-w-0 flex-1 truncate text-[12.5px]', dim ? 'text-fg3 line-through decoration-white/30' : 'text-fg')}>{title}</span>
           {chip && (
             <span
               className="shrink-0 rounded-[4px] border px-1.5 py-[1px] font-mono text-[9px] tracking-wide"

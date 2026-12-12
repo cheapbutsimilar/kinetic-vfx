@@ -1,0 +1,118 @@
+import { z } from 'zod';
+import { SHADER_ORDER } from './shaderDefs';
+import { normalizeDoc } from './presets';
+import type { Doc } from './types';
+
+const num = z.number();
+const unit = num.min(0).max(1);
+const color = z.string().regex(/^#[a-f0-9]{6}$/i);
+const id = z
+  .string()
+  .regex(/^[\w:-]{1,120}$/)
+  .refine((v) => !Object.hasOwn(Object.prototype, v));
+const node = z
+  .object({
+    id,
+    type: z.enum(['shader', 'stretch', 'hud', 'typo']),
+    enabled: z.boolean(),
+    shader: z
+      .object({
+        kind: z.enum(SHADER_ORDER),
+        mix: unit,
+        p: z.record(id, num.min(-1e5).max(1e5)),
+        c: z.record(id, color),
+      })
+      .optional(),
+  })
+  .refine((n) => (n.type === 'shader') === !!n.shader);
+const map = z.object({ src: z.enum(['bass', 'level', 'treble']), amount: num.min(-2).max(2) });
+const graph = z.object({
+  autoBalance: z.boolean(),
+  markersEnabled: z.boolean(),
+  bg: color,
+  pipeline: z.array(node),
+  loose: z.array(node),
+  branches: z.array(z.object({ id, name: z.string(), pipeline: z.array(node) })),
+  layout: z.record(id, z.object({ x: num, y: num })),
+  mods: z.array(
+    z.object({
+      id,
+      src: z.enum(['bass', 'level', 'treble', 'trackX', 'trackY', 'motion']),
+      node: id,
+      key: id,
+      amount: num.min(-1).max(1),
+    }),
+  ),
+  stretch: z.object({
+    complexity: unit,
+    density: unit,
+    offset: num,
+    strength: num,
+    balance: num,
+    motion: unit,
+    seed: num,
+    seedLocked: z.boolean(),
+    pinned: z.array(z.string()),
+    flipped: z.array(z.string()),
+    split: z.array(z.string()),
+  }),
+  typo: z.object({
+    wireframe: z.boolean(),
+    lineWidth: num.positive(),
+    lineColor: color,
+    lineOpacity: unit,
+    indices: z.boolean(),
+    words: z.boolean(),
+    wordDensity: unit,
+    fontScale: num.positive(),
+    textColor: color,
+    bars: z.boolean(),
+    barDensity: unit,
+    barColor: color,
+    wordList: z.string(),
+  }),
+  hud: z.object({
+    mode: z.enum(['brightness', 'subject', 'feature', 'edge', 'motion']),
+    threshold: unit,
+    invert: z.boolean(),
+    minArea: num.positive(),
+    maxBlobs: num.min(1).max(24),
+    smoothing: unit,
+    shape: z.enum(['rect', 'lframe', 'cross', 'ellipse', 'reticle']),
+    link: z.enum(['none', 'line', 'curve', 'bolt', 'elbow', 'chamfer']),
+    color,
+    showId: z.boolean(),
+    showCoords: z.boolean(),
+    showConf: z.boolean(),
+    lineWidth: num.positive(),
+    textScale: num.positive(),
+    glow: num,
+  }),
+  reactive: z.object({
+    lfoShape: z.enum(['sine', 'step']),
+    loopSec: num.min(1).max(120),
+    steps: num.int().min(1).max(256),
+    gain: num,
+    bandGains: z.array(num).length(24),
+    glow: map,
+    stretch: map,
+    hud: map,
+  }),
+  pen: z.object({ strokes: z.array(z.array(num)), width: num.positive() }),
+});
+const name = z.string().trim().min(1).max(120);
+const snapshot = graph.extend({ markers: z.tuple([]) });
+const marker = z.object({ at: num.nonnegative(), name, look: snapshot });
+const doc = graph.extend({ markers: z.array(marker) }).transform((d): Doc => {
+  const markers = d.markers.map((m) => ({ ...m, look: { ...normalizeDoc(m.look), markers: [] as [] } }));
+  return normalizeDoc({ ...d, markers: markers.sort((a, b) => a.at - b.at) });
+});
+
+export const lookFile = z.object({
+  format: z.literal('fract-look'),
+  version: z.literal(1),
+  name,
+  doc,
+  seconds: num.min(0.5).max(180),
+  thumbnail: z.string().regex(/^data:image\/(jpeg|webp|png);base64,[A-Za-z0-9+/=]+$/),
+});

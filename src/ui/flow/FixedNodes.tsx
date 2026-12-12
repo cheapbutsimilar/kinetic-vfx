@@ -8,6 +8,7 @@ import { useStore } from '../../state/store';
 import type { Branch } from '../../state/types';
 import { AUDIO_ACCEPT, MEDIA_ACCEPT, pickFiles } from '../actions';
 import { Btn } from '../controls';
+import { Badge } from './Category';
 import { CanvasHost } from '../Stage';
 import { MiniPreview } from './MiniPreview';
 import { NodeFrame } from './NodeFrame';
@@ -28,7 +29,7 @@ export const SourceCard = memo(function SourceCard({ x, y, selected }: At) {
       x={x}
       y={y}
       selected={selected}
-      tag="SOURCE"
+      tag={<Badge name="Source" />}
       title={source ? source.name : T('비어 있음')}
       ports={<ImagePort node={SOURCE_ID} side="out" title={T('소스 출력 — 빈 곳에 놓으면 새 분기(병렬 비교)')} />}
     >
@@ -50,7 +51,7 @@ const AUDIO_SIGS = MOD_SOURCES.filter((m) => m.from === 'audio');
 export const AudioCard = memo(function AudioCard({ x, y, selected }: At) {
   const audio = useStore((s) => s.audio);
   return (
-    <NodeFrame id={AUDIO_ID} kind="audio" x={x} y={y} selected={selected} tag="AUDIO" title={audio ? audio.name : T('LFO 합성')}>
+    <NodeFrame id={AUDIO_ID} kind="audio" x={x} y={y} selected={selected} tag={<Badge name="Signal" />} title={audio ? audio.name : T('LFO 합성')}>
       <div className="py-1.5">
         <div className="kx-label px-3 pb-1">Signal Out</div>
         {AUDIO_SIGS.map((s) => (
@@ -76,7 +77,7 @@ export const OutputCard = memo(function OutputCard({ x, y, selected }: At) {
       x={x}
       y={y}
       selected={selected}
-      tag="OUTPUT"
+      tag={<Badge name="Output" />}
       title="Main · Live"
       chip="MAIN"
       ports={<ImagePort node={OUTPUT_ID} side="in" />}
@@ -139,7 +140,7 @@ export const BranchOutCard = memo(function BranchOutCard({
       x={x}
       y={y}
       selected={selected}
-      tag="BRANCH"
+      tag={<Badge name="Branch" />}
       title={<BranchName branch={branch} />}
       chip={`${branch.pipeline.length} FX`}
       chipColor={color}

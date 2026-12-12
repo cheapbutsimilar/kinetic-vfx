@@ -53,7 +53,7 @@ export const LOOKS: LookSpec[] = [
     nodes: [
       // 사용자가 직접 다듬은 값: 셀을 키우고 밝기를 내려 글리프가 화면을 덮지 않게 한 결
       { shader: 'ascii', p: { charset: 0, colorMode: 0, cell: 8, contrast: 0.95, bright: -0.34, gamma: 0.9, autolevel: 1, rain: 0.32, backdrop: 0.08, pulse: 0.3 } },
-      { shader: 'bloom', p: { mode: 0, threshold: 0.52, knee: 0.6, radius: 14, intensity: 0.9, halo: 0.72, saturation: 1.25, tintAmt: 0.2, pulse: 0.3 }, c: { tint: '#cfe6ff' } },
+      { shader: 'bloom', p: { mode: 0, threshold: 0.6, knee: 0.5, radius: 14, intensity: 0.72, halo: 0.72, saturation: 1.25, tintAmt: 0.2, pulse: 0.3 }, c: { tint: '#cfe6ff' } },
       { shader: 'blend', p: { layer: 0, mode: 2, opacity: 0.55, maskMode: 0, pulse: 0.15 } },
       { shader: 'chroma', p: { mode: 0, amount: 0.45, k1: 0.18, k2: 0.04, zoom: 0.85, samples: 8, vignette: 0.35, pulse: 0.4 } },
     ],
@@ -123,7 +123,7 @@ export const LOOKS: LookSpec[] = [
     cat: 'stretch',
     tags: ['grid', 'typo', 'poster', 'swiss', '스위스', '포스터'],
     nodes: ['stretch', 'typo'],
-    stretch: { complexity: 0.62, density: 0.4, strength: 88, balance: 22, offset: 0, motion: 0.3 },
+    stretch: { complexity: 0.62, density: 0.4, strength: 76, balance: 22, offset: 0, motion: 0.3 },
   },
   {
     id: 'rain-columns',
@@ -131,7 +131,7 @@ export const LOOKS: LookSpec[] = [
     cat: 'stretch',
     tags: ['vertical', 'kinetic', 'grid', '세로'],
     nodes: ['stretch'],
-    stretch: { complexity: 0.8, density: 0.6, strength: 100, balance: 100, offset: 0, motion: 0.7 },
+    stretch: { complexity: 0.8, density: 0.6, strength: 84, balance: 100, offset: 0, motion: 0.7 },
   },
   {
     id: 'barcode-drift',
@@ -139,7 +139,7 @@ export const LOOKS: LookSpec[] = [
     cat: 'stretch',
     tags: ['horizontal', 'mono', 'threshold', 'barcode', '바코드'],
     nodes: ['stretch', { shader: 'threshold', p: { tones: 0, t1: 0.48, soft: 0.16, grain: 0.18 }, c: { colA: '#0b0b0d', colC: '#e8e6df' } }],
-    stretch: { complexity: 0.7, density: 0.75, strength: 100, balance: 0, offset: 35, motion: 0.85 },
+    stretch: { complexity: 0.7, density: 0.75, strength: 84, balance: 0, offset: 35, motion: 0.85 },
   },
   {
     id: 'shift-mosaic',
@@ -170,7 +170,7 @@ export const LOOKS: LookSpec[] = [
       { shader: 'threshold', p: { tones: 1, t1: 0.3, t2: 0.62, soft: 0.25, grain: 0.25 }, c: { colA: '#050505', colB: '#5d5d5d', colC: '#eeeeee' } },
       'hud',
     ],
-    hud: { shape: 'lframe', link: 'line', color: '#d7ff3e', glow: 0.7 },
+    hud: { shape: 'lframe', mode: 'subject', link: 'chamfer', color: '#d7ff3e', glow: 0.52 },
   },
   {
     id: 'recon-night',
@@ -193,8 +193,8 @@ export const LOOKS: LookSpec[] = [
     name: 'Ghost Protocol',
     cat: 'track',
     tags: ['hud', 'rim', 'neon', '네온'],
-    nodes: [{ shader: 'rim', p: { dim: 0.8, glow: 1.6, intensity: 1.6 }, c: { color: '#27e0ff', color2: '#7b5cff' } }, 'hud'],
-    hud: { shape: 'ellipse', link: 'bolt', color: '#27e0ff', glow: 1.1, mode: 'edge', threshold: 0.4 },
+    nodes: [{ shader: 'rim', p: { dim: 0.58, glow: 1.2, intensity: 1.35 }, c: { color: '#27e0ff', color2: '#7b5cff' } }, 'hud'],
+    hud: { shape: 'ellipse', link: 'elbow', color: '#27e0ff', glow: 0.7, mode: 'feature', threshold: 0.4 },
   },
   {
     id: 'glyph-tracker',
@@ -595,7 +595,7 @@ export const LOOKS: LookSpec[] = [
       { shader: 'halftone', p: { mode: 0, shape: 0, cell: 9, angle: 45, gain: 0.1, contrast: 1.35 }, c: { ink: '#111111', paper: '#ece7da' } },
       'typo',
     ],
-    stretch: { complexity: 0.55, density: 0.4, strength: 88, balance: 20, motion: 0.3 },
+    stretch: { complexity: 0.55, density: 0.4, strength: 76, balance: 20, motion: 0.3 },
     typo: { lineColor: '#111111', textColor: '#111111', barColor: '#ff3b1f', lineOpacity: 0.7 },
   },
   {

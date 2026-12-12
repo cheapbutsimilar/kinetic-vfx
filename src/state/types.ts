@@ -80,9 +80,9 @@ export interface TypoParams {
   wordList: string;
 }
 
-export type HudMode = 'brightness' | 'motion' | 'edge';
+export type HudMode = 'subject' | 'feature' | 'brightness' | 'motion' | 'edge';
 export type HudShape = 'rect' | 'lframe' | 'cross' | 'ellipse' | 'reticle';
-export type HudLink = 'none' | 'line' | 'curve' | 'bolt';
+export type HudLink = 'elbow' | 'chamfer' | 'none' | 'line' | 'curve' | 'bolt';
 
 export interface HudParams {
   mode: HudMode;
@@ -158,7 +158,17 @@ export interface NodePos {
   y: number;
 }
 
+export interface LookMarker {
+  at: number;
+  name: string;
+  /** 룩 생성 시점의 스냅샷. 내부 마커는 항상 비워 둔다. */
+  look: Doc & { markers: [] };
+}
+
 export interface Doc {
+  markers: LookMarker[];
+  markersEnabled: boolean;
+  autoBalance: boolean;
   /** 메인 체인 — Studio 화면·Output·내보내기가 쓰는 결과 */
   pipeline: PipeNode[];
   /** Flow 병렬 분기(비교용) */

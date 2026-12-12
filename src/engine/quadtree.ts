@@ -1,5 +1,6 @@
 // Sobel 엣지 + 명암/알파 분산 기반 쿼드트리 분할.
 // 분석은 축소 이미지의 적분 영상(integral image)으로 한 번만 하고, 트리 빌드는 파라미터가 바뀔 때마다 ms 단위로 다시 돈다.
+import { adaptiveBalance, type Balance } from './balance';
 import type { StretchParams } from '../state/types';
 
 export interface Cell {
@@ -36,6 +37,7 @@ export interface Analysis {
   /** 루마 분포의 2% / 98% 지점 — Auto Levels 범위 */
   loLuma: number;
   hiLuma: number;
+  balance: Balance;
 }
 
 export function analyze(img: ImageData): Analysis {
@@ -101,9 +103,14 @@ export function analyze(img: ImageData): Analysis {
   // 휘도 히스토그램(64단계) → 2%/98% 지점. 어둡거나 바랜 소스도 ASCII 가 또렷해진다.
   const BINS = 64;
   const hist = new Float64Array(BINS);
-  for (let i = 0; i < n; i++) hist[Math.min(BINS - 1, Math.max(0, Math.floor(L[i] * BINS)))] += 1;
+  let weight = 0;
+  for (let i = 0; i < n; i++) {
+    hist[Math.min(BINS - 1, Math.floor(L[i] * BINS))] += A[i];
+    weight += A[i];
+  }
   const pick = (frac: number): number => {
-    const want = n * frac;
+    if (!weight) return 0.5;
+    const want = weight * frac;
     let acc = 0;
     for (let b = 0; b < BINS; b++) {
       acc += hist[b];
@@ -113,12 +120,13 @@ export function analyze(img: ImageData): Analysis {
   };
   let loLuma = pick(0.02);
   let hiLuma = pick(0.98);
+  const balance = adaptiveBalance(loLuma, pick(0.5), hiLuma);
   if (hiLuma - loLuma < 0.08) {
     // 거의 단색(로고·플랫 배경)은 확장하지 않는다 — 그대로 두면 원본 대비가 유지된다
     loLuma = 0;
     hiLuma = 1;
   }
-  return { w, h, sumL, sumL2, sumE, sumA, sumA2, hasAlpha, bgLuma, fgLuma, loLuma, hiLuma };
+  return { w, h, sumL, sumL2, sumE, sumA, sumA2, hasAlpha, balance, bgLuma, fgLuma, loLuma, hiLuma };
 }
 
 function box(sum: Float64Array, W: number, x0: number, y0: number, x1: number, y1: number): number {

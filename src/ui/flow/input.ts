@@ -7,7 +7,7 @@
 export function isTyping(t: EventTarget | null): boolean {
   const el = t as HTMLElement | null;
   if (!el || !el.tagName) return false;
-  if (el.isContentEditable) return true;
+  if (el.closest('dialog[open]') || el.isContentEditable) return true;
   if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
   if (el.tagName === 'INPUT') return (el as HTMLInputElement).type !== 'range';
   return false;

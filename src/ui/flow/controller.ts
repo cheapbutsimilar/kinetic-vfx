@@ -31,8 +31,21 @@ export class FlowController {
   select: (id: string | null) => void = () => undefined;
   openNodeMenu: (id: string, clientX: number, clientY: number) => void = () => undefined;
 
+  onResize: (() => void) | null = null;
+  private sizes = new Map<string, Size>();
+
   constructor() {
-    if (typeof ResizeObserver !== 'undefined') this.ro = new ResizeObserver(() => this.schedule());
+    if (typeof ResizeObserver !== 'undefined') this.ro = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        const el = target as HTMLElement;
+        const id = el.dataset.nodeId;
+        if (id && el.offsetWidth && this.element(id) === el) {
+          this.sizes.set(id, { w: el.offsetWidth, h: el.offsetHeight });
+        }
+      }
+      this.onResize?.();
+      this.schedule();
+    });
   }
 
   /** 카드 루트 등록 (ref 콜백) */
@@ -42,7 +55,10 @@ export class FlowController {
     if (el) {
       this.els.set(id, { el, kind });
       this.ro?.observe(el);
-    } else this.els.delete(id);
+    } else {
+      this.els.delete(id);
+      this.sizes.delete(id);
+    }
     this.schedule();
   }
 
@@ -52,9 +68,7 @@ export class FlowController {
 
   /** 측정된 카드 크기 (변환 전 레이아웃 크기) — 없으면 추정값 */
   sizeOf = (id: string, kind: VKind): Size => {
-    const e = this.els.get(id);
-    if (e && e.el.offsetWidth) return { w: e.el.offsetWidth, h: e.el.offsetHeight };
-    return estimateSize(id, kind);
+    return this.sizes.get(id) ?? estimateSize(id, kind);
   };
 
   /** 카드 월드 사각형 (드래그 중 transform 반영) */

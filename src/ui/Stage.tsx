@@ -37,7 +37,7 @@ function DropZone() {
         <p className="mt-3 text-[12.5px] leading-relaxed text-fg3">
           {t('PNG · JPG · MP4 · WebM 을 여기로 끌어다 놓으세요.')}
           <br />
-          {t('파일은 브라우저 밖으로 나가지 않습니다.')}
+          {t('게스트 파일은 이 기기에 저장되며 로그인 후 업로드는 계정에 동기화됩니다.')}
         </p>
         <div className="mt-7 flex items-center gap-2.5">
           <Btn variant="accent" className="h-10 px-5 text-[13px]" onClick={() => void inspire()}>

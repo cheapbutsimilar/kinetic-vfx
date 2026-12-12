@@ -2,6 +2,7 @@
 // React 는 이 루프에 관여하지 않는다. 엔진은 스토어의 Doc 을 getState() 로 읽고, 60Hz 값은 runtime 에만 쓴다.
 import { emitFrame, runtime } from '../state/runtime';
 import { tr } from '../state/i18n';
+import { lookAt } from '../state/markers';
 import { useStore } from '../state/store';
 import type { Doc, ReactiveParams, SourceMeta } from '../state/types';
 import { AudioEngine, mapReact, Spectrum } from './audio';
@@ -72,6 +73,15 @@ class Engine {
   private grayStatic = false;
   private detectAcc = 1;
   private lastHudRef: unknown = null;
+  private segment: Doc | null = null;
+
+  private resetSegment(): void {
+    this.tracker.reset();
+    this.trackSig = initTrackSig();
+    this.detectAcc = 1;
+    this.lastHudRef = null;
+    this.renderer?.clearHistory();
+  }
 
   private vw = 0;
   private vh = 0;
@@ -155,16 +165,21 @@ class Engine {
   }
 
   // ── 소스 ────────────────────────────────────────────────────────────
-  async loadFile(file: File, opts?: { muted?: boolean }): Promise<void> {
+  async loadFile(file: File, opts?: { muted?: boolean }): Promise<boolean> {
     const ui = useStore.getState();
     try {
       if (file.type.startsWith('video/') || /\.(mp4|webm|mov|m4v)$/i.test(file.name)) await this.loadVideo(file, opts);
       else if (file.type.startsWith('image/') || /\.(png|jpe?g|webp|avif|gif)$/i.test(file.name)) await this.loadImage(file, file.name);
       else if (file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac)$/i.test(file.name)) await this.loadAudio(file);
-      else ui.notify(tr('지원하지 않는 파일 형식입니다 (PNG · JPG · MP4 · WebM · MP3 · WAV)', ui.lang));
+      else {
+        ui.notify(tr('지원하지 않는 파일 형식입니다 (PNG · JPG · MP4 · WebM · MP3 · WAV)', ui.lang));
+        return false;
+      }
+      return true;
     } catch (e) {
       console.error(e);
       ui.notify(tr('파일을 열 수 없습니다: {name}', ui.lang).replace('{name}', file.name));
+      return false;
     }
   }
 
@@ -212,6 +227,7 @@ class Engine {
       hasAlpha,
       bgLuma: this.analysis?.bgLuma,
       fgLuma: this.analysis?.fgLuma,
+      balance: this.analysis?.balance,
       loLuma: this.analysis?.loLuma,
       hiLuma: this.analysis?.hiLuma,
     });
@@ -276,6 +292,7 @@ class Engine {
       hasAlpha: false,
       bgLuma: this.analysis?.bgLuma,
       fgLuma: this.analysis?.fgLuma,
+      balance: this.analysis?.balance,
       loLuma: this.analysis?.loLuma,
       hiLuma: this.analysis?.hiLuma,
     });
@@ -295,7 +312,7 @@ class Engine {
   }
 
   private afterSource(meta: SourceMeta): void {
-    this.tracker.reset();
+    this.resetSegment();
     this.gray = null;
     this.detectAcc = 1;
     this.prevVideoTime = -1;
@@ -369,6 +386,7 @@ class Engine {
   /** "다시 분할(Analyze)": 현재 프레임으로 재분석 + (잠금이 아니면) 새 시드 */
   analyzeNow(): void {
     this.refreshAnalysis();
+    this.renderer?.setAnalysis(this.analysis ?? {});
     useStore.getState().reseed();
   }
 
@@ -430,6 +448,7 @@ class Engine {
   seek(t: number): void {
     const d = runtime.duration || 1;
     const time = Math.max(0, Math.min(d - 0.001, t));
+    this.resetSegment();
     runtime.time = time;
     this.prevVideoTime = time;
     this.prevClockAt = performance.now();
@@ -453,8 +472,7 @@ class Engine {
     const dt = Math.min(0.1, Math.max(0.001, (now - this.last) / 1000));
     this.last = now;
     const st = useStore.getState();
-    const doc = st.doc;
-    const r = doc.reactive;
+
 
     // 클럭
     if (this.video) {
@@ -478,19 +496,27 @@ class Engine {
       runtime.time = this.video.currentTime;
       runtime.duration = dur > 0 ? dur : 1;
     } else {
-      runtime.duration = this.audio.buffer ? this.audio.buffer.duration : r.loopSec;
-      if (st.playing) {
-        runtime.time += dt;
-        if (runtime.time >= runtime.duration) runtime.time %= runtime.duration;
+      runtime.duration = st.source?.kind === 'image' ? st.stillSeconds : (this.audio.buffer?.duration ?? st.doc.reactive.loopSec);
+      if (st.playing) runtime.time += dt;
+      if (runtime.time >= runtime.duration) {
+        runtime.time %= runtime.duration;
+        this.audio.seek(runtime.time);
       }
       if (this.audio.el && st.playing) {
         this.audioSyncAcc += dt;
         if (this.audioSyncAcc > 1) {
           this.audioSyncAcc = 0;
-          if (Math.abs(this.audio.el.currentTime - runtime.time) > 0.2) this.audio.seek(runtime.time);
+          if (Math.abs(this.audio.el.currentTime - (runtime.time % (this.audio.buffer?.duration || runtime.duration))) > 0.2) this.audio.seek(runtime.time);
         }
       }
     }
+    const doc = lookAt(st.doc, runtime.time);
+    const segment = doc === st.doc ? null : doc;
+    if (segment !== this.segment) {
+      this.resetSegment();
+      this.segment = segment;
+    }
+    const r = doc.reactive;
     runtime.loop = (runtime.time % r.loopSec) / r.loopSec;
 
     // 오디오 → 밴드
@@ -515,14 +541,15 @@ class Engine {
     runtime.reactHud = rv.hud;
 
     // 비디오 프레임 업로드
-    if (this.video && this.newVideoFrame) {
+    const videoFrame = this.newVideoFrame;
+    if (this.video && videoFrame) {
       this.newVideoFrame = false;
       this.renderer.updateVideo(this.video);
     }
 
     this.syncCells(doc);
 
-    // 블롭 트래킹: 검출은 30Hz(비디오)/8Hz(정지 이미지), 박스 스무딩은 매 프레임
+    // 검출은 재생 중 최대 30Hz, 정지 화면은 프레임이나 HUD 설정이 바뀔 때만 수행한다.
     // 트래킹은 메인 체인의 HUD 가 켜져 있거나, 분기에 HUD 가 있거나, 트래킹 신호 와이어가 있거나,
     // 프리뷰 중 떠 있는 HUD 가 있을 때 돈다
     const trackWired = doc.mods.some((m) => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
@@ -534,10 +561,14 @@ class Engine {
         // 연결 안 된(loose) HUD 는 미니 프리뷰에만 그려진다 → 프리뷰가 돌 때만 트래킹한다
         (this.previewActive && doc.loose.some((n) => n.type === 'hud' && n.enabled)));
     let tracks = EMPTY_TRACKS;
+    if (!hudOn && this.lastHudRef) {
+      this.lastHudRef = null;
+      this.tracker.reset();
+    }
     if (hudOn) {
       this.detectAcc += dt;
-      const interval = this.video ? 1 / 30 : 1 / 8;
-      if (this.detectAcc >= interval || doc.hud !== this.lastHudRef) {
+      const detectVideo = this.video && (this.video.paused ? videoFrame : this.detectAcc >= 1 / 30);
+      if (doc.hud !== this.lastHudRef || detectVideo) {
         this.detectAcc = 0;
         this.lastHudRef = doc.hud;
         if (this.video || !this.gray || !this.grayStatic) {
@@ -549,7 +580,11 @@ class Engine {
             this.grayStatic = !this.video;
           }
         }
-        if (this.gray) this.tracker.update(this.tracker.detect(this.gray, this.grayW, this.grayH, doc.hud));
+        if (this.gray) {
+          const blobs = this.tracker.detect(this.gray, this.grayW, this.grayH, doc.hud);
+          if (!this.video || this.video.paused) this.tracker.prime(blobs);
+          else this.tracker.update(blobs);
+        }
       }
       this.tracker.step(dt, doc.hud.smoothing);
       tracks = this.tracker.visible(doc.hud.maxBlobs);

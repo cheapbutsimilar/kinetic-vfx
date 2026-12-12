@@ -7,7 +7,8 @@ import type { Doc } from '../state/types';
 import { FFT_SIZE, sliceMono, Spectrum } from './audio';
 import { engine, reactValues } from './engine';
 import { hudToSvg } from './hud';
-import type { Cell } from './quadtree';
+import { lookAt } from '../state/markers';
+import { buildCells, type Cell } from './quadtree';
 import { initTrackSig, trackSignals } from './mods';
 import { T, tf } from '../state/i18n';
 import { Renderer, type FrameInput } from './renderer';
@@ -57,6 +58,7 @@ function makeRenderer(w: number, h: number): Renderer {
       hasAlpha: useStore.getState().source?.hasAlpha ?? false,
       bgLuma: engine.analysis?.bgLuma,
       fgLuma: engine.analysis?.fgLuma,
+      balance: engine.analysis?.balance,
       loLuma: engine.analysis?.loLuma,
       hiLuma: engine.analysis?.hiLuma,
     });
@@ -123,8 +125,9 @@ export async function exportImage(format: 'png' | 'jpg', scale: number): Promise
   const { w, h } = imageSize(scale);
   const r = makeRenderer(w, h);
   try {
-    const hudOn = st.doc.pipeline.some((n) => n.type === 'hud' && n.enabled);
-    r.render(stillFrame(st.doc, hudOn ? engine.tracker.visible(st.doc.hud.maxBlobs) : []));
+    const doc = lookAt(st.doc, runtime.time);
+    const hudOn = doc.pipeline.some((n) => n.type === 'hud' && n.enabled);
+    r.render(stillFrame(doc, hudOn ? engine.tracker.visible(doc.hud.maxBlobs) : []));
     assertAlive(r);
     const blob = await new Promise<Blob | null>((res) =>
       r.canvas.toBlob(res, format === 'png' ? 'image/png' : 'image/jpeg', 0.94),
@@ -184,7 +187,7 @@ function slicesSvg(cells: Cell[], doc: Doc, W: number, H: number, px: ImageData)
 
 export async function exportSvg(): Promise<void> {
   const st = useStore.getState();
-  const doc = st.doc;
+  const doc = lookAt(st.doc, runtime.time);
   const W = engine.srcW;
   const H = engine.srcH;
   const snap = engine.snapshot(2048);
@@ -548,7 +551,7 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
   if (!mp4Supported()) throw new Error(T('이 브라우저는 WebCodecs(VideoEncoder)를 지원하지 않습니다'));
   const { signal } = opts;
   const st = useStore.getState();
-  const doc = st.doc;
+  const timeline = st.doc;
   const fps = Math.max(1, Math.round(opts.fps ?? 30));
   const total = Math.max(1, Math.round(opts.seconds * fps));
   const { w: W, h: H } = mp4Size(opts.maxSide);
@@ -630,11 +633,11 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     const tracker = new Tracker();
     const spectrum = new Spectrum();
     const mono = new Float32Array(FFT_SIZE);
-    const hudOn =
-      doc.pipeline.some((n) => n.type === 'hud' && n.enabled) ||
-      doc.mods.some((m) => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
+    let previous: Doc | undefined;
+    let cells: Cell[] = [];
+    let cellsVersion = 0;
+    let hudOn = false;
     let tsig = initTrackSig();
-    const rc = doc.reactive;
     const dt = 1 / fps;
     let gray: Uint8Array | null = null;
     let gw = 0;
@@ -652,7 +655,20 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
     for (let i = 0; i < total; i++) {
       if (signal.aborted) throw abortError();
       if (encError) throw encError;
-      const t = i * dt;
+      const t = i / fps;
+      const doc = lookAt(timeline, t);
+      const cut = previous !== doc;
+      if (cut) {
+        previous = doc;
+        cells = buildCells(engine.analysis, doc.stretch, engine.srcW / engine.srcH);
+        cellsVersion++;
+        r.clearHistory();
+        tracker.reset();
+        tsig = initTrackSig();
+        hudOn = doc.pipeline.some(n => n.type === 'hud' && n.enabled) ||
+          doc.mods.some(m => m.src === 'motion' || m.src === 'trackX' || m.src === 'trackY');
+      }
+      const rc = doc.reactive;
       const loop = (t % rc.loopSec) / rc.loopSec;
 
       if (video) {
@@ -666,15 +682,15 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
 
       let tracks: Track[] = [];
       if (hudOn) {
-        if (i === 0) {
+        if (cut) {
           sampleGray();
           if (gray) {
             const first = tracker.detect(gray, gw, gh, doc.hud);
             // 모션 모드는 첫 프레임에 이전 프레임이 없으므로 prime 대상이 없다 → 이후 프레임에서 정상 추적
             tracker.prime(first);
           }
-        } else if (i % 2 === 0) {
-          if (video) sampleGray();
+        } else if (video && i % Math.max(1, Math.round(fps / 30)) === 0) {
+          sampleGray();
           if (gray) tracker.update(tracker.detect(gray, gw, gh, doc.hud));
         }
         tracker.step(dt, doc.hud.smoothing);
@@ -693,8 +709,8 @@ export async function renderMp4(opts: Mp4Options): Promise<Mp4Result> {
         reactGlow: rv.glow,
         reactStretch: rv.stretch,
         reactHud: rv.hud,
-        cells: engine.cells,
-        cellsVersion: engine.cellsVersion,
+        cells,
+        cellsVersion,
         tracks,
         split: -1,
         liveStroke: null,

@@ -5,6 +5,7 @@ import { tr } from '../state/i18n';
 import { useStore } from '../state/store';
 import type { Doc, PipeNode, ShaderKind, ShaderState } from '../state/types';
 import { compile, freeTarget, hexToRgb, makeTarget, makeTexture, type GL, type Program, type Target } from './gl';
+import type { Balance } from './balance';
 import { drawHud } from './hud';
 import { hasMods, modValue, type Signals } from './mods';
 import { packCells, type Cell } from './quadtree';
@@ -52,6 +53,16 @@ export interface TapRect {
   h: number;
 }
 
+interface SourceAnalysis {
+  bgLuma?: number;
+  fgLuma?: number;
+  loLuma?: number;
+  hiLuma?: number;
+  balance?: Balance;
+}
+
+type SourceOptions = SourceAnalysis & { video: boolean; hasAlpha: boolean };
+
 interface Fx {
   main: Program;
   pre?: Program;
@@ -77,7 +88,7 @@ export class Renderer {
   failed = false;
   private disposed = false;
   private restoreTimer = 0;
-  private saved: { src: TexImageSource; sw: number; sh: number; opts: { video: boolean; hasAlpha: boolean; bgLuma?: number; fgLuma?: number } } | null = null;
+  private saved: { src: TexImageSource; sw: number; sh: number; opts: SourceOptions } | null = null;
 
   private vao!: WebGLVertexArrayObject;
   private cellVao!: WebGLVertexArrayObject;
@@ -103,6 +114,7 @@ export class Renderer {
   /** 소스 루마의 자동 레벨 구간(2~98%) — ASCII Auto Levels 가 쓴다 */
   private autoLo = 0;
   private autoHi = 1;
+  private balance?: Balance;
 
   private base: Target | null = null;
   private pp: Target[] = [];
@@ -257,7 +269,7 @@ export class Renderer {
     src: TexImageSource,
     sw: number,
     sh: number,
-    opts: { video: boolean; hasAlpha: boolean; bgLuma?: number; fgLuma?: number; loLuma?: number; hiLuma?: number },
+    opts: SourceOptions,
   ): void {
     const gl = this.gl;
     let upload: TexImageSource = src;
@@ -283,14 +295,19 @@ export class Renderer {
     }
     this.hasAlpha = opts.hasAlpha;
     this.saved = { src, sw, sh, opts };
+    this.setAnalysis(opts);
+    this.hasSource = true;
+    this.clearHistory();
+  }
+
+  setAnalysis(opts: SourceAnalysis): void {
     if (opts.bgLuma !== undefined && opts.fgLuma !== undefined) {
       this.autoKey = Math.max(0.08, Math.min(0.92, (opts.bgLuma + opts.fgLuma) / 2));
       this.autoDark = opts.fgLuma < opts.bgLuma;
     }
     this.autoLo = opts.loLuma ?? 0;
     this.autoHi = opts.hiLuma ?? 1;
-    this.hasSource = true;
-    this.clearHistory();
+    this.balance = opts.balance;
   }
 
   updateVideo(video: HTMLVideoElement): void {
@@ -662,6 +679,7 @@ export class Renderer {
       this.begin(this.pPresent, null);
       gl.uniform1i(this.pPresent.u('u_tex'), 0);
       gl.uniform1i(this.pPresent.u('u_orig'), 1);
+      gl.uniform3f(this.pPresent.u('u_balance'), 0, 0, 0);
       gl.uniform1f(this.pPresent.u('u_split'), -1);
       this.tex(0, this.base.tex);
       this.tex(1, this.base.tex);
@@ -691,15 +709,21 @@ export class Renderer {
     this.begin(this.pPresent, null);
     gl.uniform1i(this.pPresent.u('u_tex'), 0);
     gl.uniform1i(this.pPresent.u('u_orig'), 1);
+    this.setBalance(f.doc.autoBalance);
     gl.uniform1f(this.pPresent.u('u_split'), f.split);
     this.tex(0, cur);
     this.tex(1, this.base.tex);
     this.draw();
   }
 
+  private setBalance(enabled: boolean): void {
+    const b = enabled ? this.balance : undefined;
+    this.gl.uniform3f(this.pPresent.u('u_balance'), b?.retain ?? 0, b?.shadow ?? 0, b?.highlight ?? 0);
+  }
+
   // ── Flow 미니 프리뷰 (탭 아틀라스) ─────────────────────────────────────
   /** 현재 텍스처를 기본 프레임버퍼(아틀라스)의 slot 번째 타일로 복사한다 */
-  private copyTile(t: WebGLTexture, slot: number, cols: number): TapRect {
+  private copyTile(t: WebGLTexture, slot: number, cols: number, balance = false): TapRect {
     const gl = this.gl;
     const w = this.w;
     const h = this.h;
@@ -708,8 +732,15 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     // GL 기본 프레임버퍼는 좌하단 원점 → 2D 좌표 y 를 뒤집어 타일이 화면과 같은 방향(정립)으로 놓이게 한다
     gl.viewport(x, gl.drawingBufferHeight - y - h, w, h);
-    gl.useProgram(this.pCopy.prog);
-    gl.uniform1i(this.pCopy.u('u_tex'), 0);
+    const program = balance ? this.pPresent : this.pCopy;
+    gl.useProgram(program.prog);
+    gl.uniform1i(program.u('u_tex'), 0);
+    if (balance) {
+      this.setBalance(true);
+      gl.uniform1i(program.u('u_orig'), 1);
+      gl.uniform1f(program.u('u_split'), -1);
+      this.tex(1, this.base!.tex);
+    }
     this.tex(0, t);
     this.draw();
     return { x, y, w, h };
@@ -751,13 +782,14 @@ export class Renderer {
       let cur = this.base.tex;
       let rect = srcRect;
       for (const node of ch.pipeline) {
+        out.set(`before:${node.id}`, rect);
         if (node.enabled) {
           this.curNode = node.id;
           if (node.type === 'stretch') cur = this.runStretch(cur, f);
           else if (node.type === 'typo') cur = this.runTypo(cur, f);
           else if (node.type === 'hud') cur = this.runHud(cur, f);
           else cur = this.runShader(cur, node, f, seen);
-          rect = this.copyTile(cur, slot++, cols);
+          rect = this.copyTile(cur, slot++, cols, f.doc.autoBalance);
         }
         out.set(node.id, rect);
       }

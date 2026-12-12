@@ -1,5 +1,6 @@
 // UI 전역 액션 (파일 선택, Inspire 등)
 import { engine } from '../engine/engine';
+import { saveEntry, useLibrary } from '../state/library';
 import { tr } from '../state/i18n';
 import { LOOKS, SAMPLE_IMAGES, SAMPLE_VIDEOS, SAMPLES, type Sample } from '../state/presets';
 import { ENTRY_LOOK_ID, useStore } from '../state/store';
@@ -19,9 +20,14 @@ export function pickFiles(accept: string): void {
 /** 사용자가 직접 미디어를 올렸는가 — 진입 자동 샘플이 이를 덮어쓰지 않게 한다 */
 let userMedia = false;
 
-export async function openFiles(files: File[]): Promise<void> {
+export async function openFiles(files: File[], remember = true): Promise<void> {
   if (files.length) userMedia = true;
-  for (const f of files) await engine.loadFile(f);
+  const owner = useLibrary.getState().owner;
+  for (const f of files) {
+    if (await engine.loadFile(f) && remember) {
+      await saveEntry({ kind: 'media', name: f.name, mime: f.type, size: f.size }, f, false, owner);
+    }
+  }
 }
 
 export const MEDIA_ACCEPT = 'image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/mpeg,audio/wav,.mp3,.wav';

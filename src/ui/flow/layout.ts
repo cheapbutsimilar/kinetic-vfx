@@ -77,6 +77,22 @@ export function resolvePositions(doc: Doc, size: SizeFn = estimateSize): Record<
   chain([...doc.pipeline.map((n) => ({ id: n.id, kind: 'pipe' as VKind })), { id: OUTPUT_ID, kind: 'output' }]);
   for (const b of doc.branches) chain([...b.pipeline.map((n) => ({ id: n.id, kind: 'pipe' as VKind })), { id: branchOutId(b.id), kind: 'branchOut' }]);
   for (const n of doc.loose) pos[n.id] = L[n.id] ?? auto[n.id];
+  // 메인 → 분기 → 미연결 순으로 우선권을 준다. 저장된 좌표는 수정하지 않아
+  // 옵션을 접으면 원래 자리로 돌아갈 수 있다.
+  const placed: (NodePos & Size)[] = [];
+  for (const [id, p] of Object.entries(pos)) {
+    const kind = id === SOURCE_ID ? 'source' : id === AUDIO_ID ? 'audio'
+      : id === OUTPUT_ID ? 'output' : id.startsWith('out:') ? 'branchOut' : 'pipe';
+    const { w, h } = size(id, kind);
+    const { x } = p;
+    let y = p.y;
+    const column = placed.filter((r) => x < r.x + r.w + 16 && x + w + 16 > r.x);
+    for (const r of column.sort((a, b) => a.y - b.y)) {
+      if (y < r.y + r.h + 16 && y + h + 16 > r.y) y = r.y + r.h + ROW_GAP;
+    }
+    if (y !== p.y) pos[id] = { x, y };
+    placed.push({ x, y, w, h });
+  }
   return pos;
 }
 
@@ -84,10 +100,10 @@ export function resolvePositions(doc: Doc, size: SizeFn = estimateSize): Record<
  * before → after 편집 때 저장 좌표가 없는 노드가 튀지 않게 한다: 편집으로 렌더 좌표가 바뀌는
  * (저장 좌표 없는) 기존 노드는 편집 전 좌표로 고정한다. 새로 생긴 노드·좌표를 지정한 노드는 그대로.
  */
-export function keepPlaced(before: Doc, after: Doc): Doc {
+export function keepPlaced(before: Doc, after: Doc, size: SizeFn = estimateSize): Doc {
   if (after === before) return after;
-  const a = resolvePositions(before);
-  const b = resolvePositions(after);
+  const a = resolvePositions(before, size);
+  const b = resolvePositions(after, size);
   let layout: Record<string, NodePos> | null = null;
   for (const id in b) {
     const p = a[id];

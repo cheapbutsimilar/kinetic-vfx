@@ -187,6 +187,9 @@ class Hub implements PreviewHub {
         hasAlpha: meta.hasAlpha,
         bgLuma: engine.analysis?.bgLuma,
         fgLuma: engine.analysis?.fgLuma,
+        balance: engine.analysis?.balance,
+        loLuma: engine.analysis?.loLuma,
+        hiLuma: engine.analysis?.hiLuma,
       });
       this.srcId = meta.id;
       this.lastVideoTime = video ? video.currentTime : -1;
@@ -197,6 +200,7 @@ class Hub implements PreviewHub {
     }
 
     // 엔진 마지막 프레임 + 최신 Doc (엔진이 다음 프레임을 그리기 전의 편집도 바로 보이게)
+    // Output은 엔진 캔버스에서 마커를 재생하고, 편집 카드들은 기본 그래프의 노드 ID를 쓴다.
     const doc = useStore.getState().doc;
     const f: FrameInput = { ...lf, doc, split: -1, liveStroke: null };
     const rects = r.renderTaps(f, this.plan(doc));
@@ -229,7 +233,7 @@ class Hub implements PreviewHub {
     const add = (pipeline: Doc['pipeline'], outKey: string | null) => {
       const outWanted = outKey !== null && want.has(outKey);
       let last = outWanted ? pipeline.length - 1 : -1;
-      if (!outWanted) for (let i = pipeline.length - 1; i >= 0; i--) if (want.has(pipeline[i].id)) {
+      if (!outWanted) for (let i = pipeline.length - 1; i >= 0; i--) if (want.has(pipeline[i].id) || want.has(`before:${pipeline[i].id}`)) {
         last = i;
         break;
       }

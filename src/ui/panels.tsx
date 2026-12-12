@@ -17,6 +17,7 @@ import { engine } from '../engine/engine';
 import { DEFAULT_WORDS } from '../state/presets';
 import { onFrame, runtime } from '../state/runtime';
 import { FX_CAT_LABEL, SHADER_DEFS, SHADER_ORDER, type FxCat } from '../state/shaderDefs';
+import { DEFAULT_MIX } from '../fx/params';
 import { useStore, useT } from '../state/store';
 import type { HudLink, HudMode, HudShape, NodeType, ReactSource, ShaderKind } from '../state/types';
 import { Btn, ColorRow, cx, IconBtn, Section, Segmented, Select, Slider, Switch, Toggle } from './controls';
@@ -68,7 +69,7 @@ export function StretchPanel() {
         <Slider label={t('그리드 밀도')} value={p.density} min={0} max={1} def={0.4} onChange={(v) => set({ density: v })} />
       </Section>
       <Section title="Pixel Stretch">
-        <Slider label={t('스트레치 강도')} value={p.strength} min={0} max={100} step={1} unit="%" def={85} onChange={(v) => set({ strength: v })} />
+        <Slider label={t('스트레치 강도')} value={p.strength} min={0} max={100} step={1} unit="%" def={72} onChange={(v) => set({ strength: v })} />
         <Slider
           label={t('스트레치 밸런스')}
           value={p.balance}
@@ -174,10 +175,13 @@ export function HudPanel() {
   return (
     <>
       <Section title="Detection" right={<LayerSwitch type="hud" />}>
-        <Segmented<HudMode>
+        <Select<HudMode>
+          label="Mode"
           value={p.mode}
           onChange={(v) => set({ mode: v })}
           options={[
+            { value: 'subject', label: 'Subject' },
+            { value: 'feature', label: 'Corners' },
             { value: 'brightness', label: 'Bright' },
             { value: 'motion', label: 'Motion' },
             { value: 'edge', label: 'Edge' },
@@ -203,7 +207,7 @@ export function HudPanel() {
             { value: 'reticle', label: 'Reticle' },
           ]}
         />
-        <Segmented<HudLink>
+        <Select<HudLink>
           label={t('블롭 연결선')}
           value={p.link}
           onChange={(v) => set({ link: v })}
@@ -211,6 +215,8 @@ export function HudPanel() {
             { value: 'none', label: 'Off' },
             { value: 'line', label: 'Line' },
             { value: 'curve', label: 'Curve' },
+            { value: 'elbow', label: 'Elbow · 90°' },
+            { value: 'chamfer', label: 'Chamfer · 45°' },
             { value: 'bolt', label: 'Bolt' },
           ]}
         />
@@ -317,7 +323,7 @@ export function ShaderPanel({ nodeId }: { nodeId?: string }) {
           ))}
         </div>
         <p className="text-[11.5px] text-fg3">{t(def.blurb)}</p>
-        <Slider label="Mix" value={st.mix} min={0} max={1} def={1} onChange={(v) => a.setShaderMix(node.id, v)} />
+        <Slider label="Mix" value={st.mix} min={0} max={1} def={DEFAULT_MIX[def.cat]} onChange={(v) => a.setShaderMix(node.id, v)} />
       </Section>
       <Section title={def.label}>
         {def.params.map((d) =>
@@ -579,6 +585,7 @@ export function LayersPanel() {
 
 // ── 7. Output ─────────────────────────────────────────────────────────
 export function OutputPanel() {
+  const balance = useStore((s) => s.doc.autoBalance);
   const bg = useStore((s) => s.doc.bg);
   const source = useStore((s) => s.source);
   const t = useT();
@@ -605,6 +612,7 @@ export function OutputPanel() {
         )}
       </Section>
       <Section title="Canvas">
+        <Toggle label="Adaptive Auto-Balance" value={balance} onChange={(autoBalance) => a.mutate((d) => ({ ...d, autoBalance }))} />
         <ColorRow
           label={t('배경 (투명 영역)')}
           value={bg}
@@ -632,7 +640,7 @@ export function OutputPanel() {
       <Section title="About">
         <p className="text-[11.5px] leading-relaxed text-fg3">
           {t(
-            'FRACT — 100% 클라이언트 사이드 WebGL2. 업로드한 파일은 브라우저 밖으로 나가지 않습니다. 기본 샘플 34장과 영상 4편은 FRACT 용으로 생성한 오리지널입니다.',
+            '게스트 파일은 이 기기에 저장되며 로그인 후 업로드는 계정에 동기화됩니다.',
           )}
         </p>
       </Section>

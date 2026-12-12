@@ -31,7 +31,7 @@ const LAYER_KEYS = {
   hud: 'tracking hud track motion blob 트래킹 추적 모션',
 } as const;
 
-const CAT_ORDER: FxCat[] = ['light', 'color', 'print', 'distort', 'time', 'composite'];
+const CAT_ORDER: FxCat[] = ['light', 'color', 'print', 'distort', 'time', 'material', 'composite'];
 
 function build(): CatalogGroup[] {
   const layers: CatalogGroup = {
@@ -82,4 +82,10 @@ export function searchCatalog(q: string): CatalogGroup[] {
   return catalog()
     .map((g) => ({ ...g, entries: g.entries.filter((e) => words.every((w) => e.haystack.includes(w) || g.label.toLowerCase().includes(w))) }))
     .filter((g) => g.entries.length > 0);
+}
+
+export const NODE_MIME = 'application/x-fract-node';
+
+export function paletteSpec(key: string) {
+  return catalog().flatMap((group) => group.entries).find((entry) => entry.key === key)?.spec;
 }

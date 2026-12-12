@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { engine } from './engine/engine';
 import { generateThumbs } from './engine/thumbs';
+import { startLibrary } from './state/library';
 import { startPersistence } from './state/persist';
 import { useStore, useT } from './state/store';
 import { ActionBar } from './ui/ActionBar';
@@ -80,6 +81,7 @@ export default function App() {
   const sourceId = useStore((s) => s.source?.id ?? 0);
   const intro = useStore((s) => s.intro);
 
+  useEffect(startLibrary, []);
   useEffect(() => {
     engine.start();
     // 컨텍스트 손실 중 만들어진 썸네일은 비어 있을 수 있으므로 복구 시 다시 만든다
@@ -102,6 +104,7 @@ export default function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
+      if (document.querySelector('dialog[open]')) return;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') && (t as HTMLInputElement).type !== 'range') return;
       const st = useStore.getState();
       // 인트로 중에는 스튜디오 단축키를 막고 Enter만 입장으로 쓴다
@@ -179,9 +182,9 @@ export default function App() {
     <div className="flex h-full flex-col bg-app text-fg">
       <TopBar />
       <div className="flex min-h-0 flex-1">
-        <LeftPanel />
+        <LeftPanel key={view} />
         <main className="flex min-w-0 flex-1 flex-col">
-          <div className="relative min-h-0 flex-1">
+          <div className="@container relative min-h-0 flex-1">
             {view === 'studio' ? <Stage /> : <FlowView />}
             <ActionBar />
           </div>

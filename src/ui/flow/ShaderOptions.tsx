@@ -1,5 +1,6 @@
 // Flow 카드용 셰이더 Options — 메인·분기·떠 있는 노드 어디에 있든 이 노드 하나를 편집한다.
 import { PenLine } from 'lucide-react';
+import { DEFAULT_MIX } from '../../fx/params';
 import { useStore, useT } from '../../state/store';
 import { SHADER_DEFS } from '../../state/shaderDefs';
 import type { PipeNode, ShaderKind } from '../../state/types';
@@ -36,7 +37,7 @@ export function ShaderOptions({ node }: { node: PipeNode }) {
           </select>
         </label>
         {def.blurb && <p className="text-[11.5px] text-fg3">{t(def.blurb)}</p>}
-        <Slider label="Mix" value={st.mix} min={0} max={1} def={1} onChange={(v) => a.setShaderMix(node.id, v)} />
+        <Slider label="Mix" value={st.mix} min={0} max={1} def={DEFAULT_MIX[def.cat]} onChange={(v) => a.setShaderMix(node.id, v)} />
       </Section>
       {(def.params.length > 0 || def.colors.length > 0) && (
         <Section title={def.label}>

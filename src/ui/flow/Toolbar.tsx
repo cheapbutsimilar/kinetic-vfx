@@ -1,7 +1,7 @@
 // Flow 상단 툴바: 노드 추가 · 새 분기 · 자동 정렬 · Fit · 100% · 줌 표시 · 조작 힌트
-import { GitBranch, LayoutGrid, Maximize, Plus, Scan } from 'lucide-react';
+import { GitBranch, PanelLeftOpen, LayoutGrid, Maximize, Plus, Scan } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { useT } from '../../state/store';
+import { useStore, useT } from '../../state/store';
 import { useFlow } from './controller';
 
 function Tb({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
@@ -32,6 +32,7 @@ export function Toolbar({
 }) {
   const ctl = useFlow();
   const t = useT();
+  const leftOpen = useStore((s) => s.leftOpen);
   const zoom = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const upd = () => {
@@ -43,6 +44,9 @@ export function Toolbar({
   return (
     <div data-flow-ui="" className="pointer-events-none absolute left-3 right-3 top-3 z-20 flex items-start justify-between gap-3">
       <div className="kx-glass pointer-events-auto flex items-center gap-0.5 rounded-lg p-1">
+        {!leftOpen && <Tb title={t('탐색기 펼치기')} onClick={() => useStore.getState().ui({ leftOpen: true })}>
+          <PanelLeftOpen size={14} />
+        </Tb>}
         <span className="kx-label px-2 !text-fg">Flow</span>
         <i className="mx-0.5 block h-4 w-px bg-white/10" />
         <Tb title={t('노드 빠르게 추가 (빈 곳 더블클릭)')} onClick={onAdd}>

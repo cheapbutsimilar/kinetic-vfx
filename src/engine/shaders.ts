@@ -29,9 +29,17 @@ export const FS_PRESENT = `${HEAD}
 uniform sampler2D u_tex;
 uniform sampler2D u_orig;
 uniform float u_split;
+uniform vec3 u_balance;
 void main() {
   vec3 c = texture(u_tex, v_uv).rgb;
-  if (u_split >= 0.0 && v_uv.x < u_split) c = texture(u_orig, v_uv).rgb;
+  vec3 src = texture(u_orig, v_uv).rgb;
+  // 무효과 픽셀과 Mix 0은 그대로 통과. 강한 변화·클리핑 구간만 원본 디테일을 복원한다.
+  float change = smoothstep(0.0, 0.32, length(c - src));
+  float y = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  float extreme = smoothstep(0.30, 0.5, abs(y - 0.5));
+  vec3 soft = c * (1.0 - u_balance.y - u_balance.z) + u_balance.y;
+  c = mix(c, mix(soft, src, u_balance.x * (0.65 + 0.55 * extreme)), change);
+  if (u_split >= 0.0 && v_uv.x < u_split) c = src;
   o = vec4(c, 1.0);
 }`;
 
@@ -266,6 +274,7 @@ void main() {
 // Dual Bitmap ────────────────────────────────────────────────────────
 const DUALBIT = `${FX}
 uniform float u_split;
+uniform vec3 u_balance;
 uniform float u_patA;
 uniform float u_patB;
 uniform float u_scaleA;

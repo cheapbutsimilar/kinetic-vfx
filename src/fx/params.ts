@@ -74,3 +74,9 @@ export const col = (key: string, label: string, def: string): CDef => ({ key, la
 
 /** 0/1 스위치 파라미터 (Inspector·Flow Options 에서 Switch 로 그려진다) */
 export const tog = (key: string, label: string, def = 0): PDef => ({ key, label, min: 0, max: 1, step: 1, def, toggle: true });
+
+// 색 전체를 교체하는 효과와 국소 광원·왜곡은 시작 혼합량을 다르게 둔다.
+export const DEFAULT_MIX: Record<FxCat, number> = {
+  light: 0.78, color: 0.72, print: 0.84, distort: 0.86,
+  time: 0.76, material: 0.84, composite: 0.8,
+};

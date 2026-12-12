@@ -1,3 +1,4 @@
+import { StillDuration } from './StillDuration';
 import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../engine/engine';
@@ -54,7 +55,7 @@ function LengthField({ value, onCommit }: { value: number; onCommit: (v: number)
 export function ExportPopover({ onClose }: { onClose: () => void }) {
   const source = useStore((s) => s.source);
   const audio = useStore((s) => s.audio);
-  const loopSec = useStore((s) => s.doc.reactive.loopSec);
+  const stillSeconds = useStore((s) => s.stillSeconds);
   const exp = useStore((s) => s.exp);
   const bypass = useStore((s) => s.bypass);
   const t = useT();
@@ -63,7 +64,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
   const videoAudio = useStore((s) => s.videoAudio);
   const setExp = useStore((s) => s.setExp);
   const { format, scale, side, fps: fpsChoice } = exp;
-  const defaultSeconds = source?.kind === 'video' ? Math.min(60, source.duration) : audio ? Math.min(30, audio.duration) : loopSec;
+  const defaultSeconds = source?.kind === 'video' ? Math.min(60, source.duration) : stillSeconds;
   const [seconds, setSeconds] = useState(Number(defaultSeconds.toFixed(2)));
   const ref = useRef<HTMLDivElement>(null);
 
@@ -116,7 +117,7 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
         abort = new AbortController();
         st.ui({ busy: { label: t('MP4 준비'), progress: 0 } });
         const res = await exportMp4({
-          seconds: Math.max(0.5, Math.min(180, seconds)),
+          seconds: source.kind === 'image' ? useStore.getState().stillSeconds : seconds,
           maxSide: side,
           fps: fpsValue,
           signal: abort.signal,
@@ -233,10 +234,10 @@ export function ExportPopover({ onClose }: { onClose: () => void }) {
                   : ''
               : ''}
           </p>
-          <label className="mt-3 flex items-center justify-between">
+          <div className="mt-3 flex items-center justify-between">
             <span className="text-[12px] text-fg2">{t('길이 (초)')}</span>
-            <LengthField value={seconds} onCommit={setSeconds} />
-          </label>
+            {source?.kind === 'image' ? <StillDuration /> : <LengthField value={seconds} onCommit={setSeconds} />}
+          </div>
           <div className="mt-3 rounded-md bg-s2 px-2.5 py-2">
             <div className="kx-label mb-1">Audio</div>
             <p className={cx('text-[11.5px] leading-snug', audioSource ? 'text-fg2' : 'text-fg3')}>

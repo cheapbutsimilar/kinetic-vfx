@@ -25,7 +25,7 @@ export const defaultStretch = (): StretchParams => ({
   complexity: 0.6,
   density: 0.4,
   offset: 0,
-  strength: 85,
+  strength: 72,
   balance: 25,
   motion: 0.35,
   seed: 1337,
@@ -52,7 +52,7 @@ export const defaultTypo = (): TypoParams => ({
 });
 
 export const defaultHud = (): HudParams => ({
-  mode: 'brightness',
+  mode: 'subject',
   threshold: 0.55,
   invert: false,
   minArea: 0.4,
@@ -62,7 +62,7 @@ export const defaultHud = (): HudParams => ({
   showId: true,
   showCoords: true,
   showConf: true,
-  link: 'line',
+  link: 'chamfer',
   color: '#d7ff3e',
   lineWidth: 1.5,
   textScale: 1,
@@ -134,6 +134,9 @@ export function buildLook(spec: LookSpec, prev?: Doc, opts?: { seed?: number }):
   }
 
   return {
+    autoBalance: prev?.autoBalance ?? true,
+    markersEnabled: prev?.markersEnabled ?? true,
+    markers: prev?.markers ?? [],
     pipeline: graph.pipeline,
     branches,
     loose,
@@ -164,6 +167,7 @@ export function normalizeDoc(d: Partial<Doc> | null | undefined): Doc {
   return sanitizeGraph({
     ...base,
     ...d,
+    markers: Array.isArray(d.markers) ? d.markers : [],
     pipeline: d.pipeline,
     branches: Array.isArray(d.branches) ? d.branches : [],
     loose: Array.isArray(d.loose) ? d.loose : [],

@@ -12,7 +12,8 @@ import { T, tf } from '../../state/i18n';
 import { useStore } from '../../state/store';
 import type { ModSource, NodePos } from '../../state/types';
 import { cx } from '../controls';
-import { chainColor, SIG_COLOR } from './constants';
+import { NODE_MIME, paletteSpec } from './nodeCatalog';
+import { CARD_W, chainColor, SIG_COLOR } from './constants';
 import { FlowController, FlowCtx, readPos, wirePath, writePos } from './controller';
 import { Menu, type MenuItem } from './ContextMenu';
 import { AudioCard, BranchOutCard, OutputCard, SourceCard } from './FixedNodes';
@@ -63,7 +64,12 @@ export function FlowCanvas() {
   selRef.current = selected;
 
   const model = useMemo(() => buildModel(doc), [doc]);
-  const pos = useMemo(() => resolvePositions(doc), [doc]);
+  const [revision, setRevision] = useState(0);
+  useLayoutEffect(() => {
+    ctl.onResize = () => setRevision((n) => n + 1);
+    return () => { ctl.onResize = null; };
+  }, [ctl]);
+  const pos = useMemo(() => resolvePositions(doc, ctl.sizeOf), [doc, ctl, revision]);
   // 와이어 레이어는 구조(연결·바이패스·신호 와이어)가 바뀔 때만 다시 렌더한다 — 슬라이더 조작마다 리렌더하지 않도록
   const edgeKey = model.edges.map((e) => `${e.id}${e.dim ? '~' : ''}${e.color}`).join('|');
   const modKey = model.mods.map((m) => `${m.id}:${m.from}>${m.to}`).join('|');
@@ -79,7 +85,7 @@ export function FlowCanvas() {
   }, [ctl]);
   const reset = useCallback(() => ctl.vp.reset(), [ctl]);
   const arrange = useCallback(() => {
-    autoArrange(ctl.sizeOf);
+    autoArrange();
     requestAnimationFrame(() => requestAnimationFrame(fit));
   }, [ctl, fit]);
 
@@ -112,10 +118,19 @@ export function FlowCanvas() {
     if (import.meta.env.DEV) (window as unknown as { __fractFlow?: FlowController }).__fractFlow = ctl;
     let raf = 0;
     if (!ctl.vp.restored) raf = requestAnimationFrame(() => requestAnimationFrame(fit));
+    const add = (e: Event) => {
+      const spec = paletteSpec((e as CustomEvent<string>).detail);
+      if (!spec) return;
+      const v = ctl.vp.visible();
+      setSelected(addNodeAt(spec, { x: v.x + v.w / 2 - CARD_W.pipe / 2, y: v.y + v.h / 4 }));
+      requestAnimationFrame(fit);
+    };
+    window.addEventListener('fract:add-node', add);
     const onFit = () => fit();
     window.addEventListener('fract:flow-fit', onFit);
     return () => {
       cancelAnimationFrame(raf);
+      window.removeEventListener('fract:add-node', add);
       window.removeEventListener('fract:flow-fit', onFit);
       previewHub.setActive(false);
       ctl.dispose();
@@ -313,7 +328,9 @@ export function FlowCanvas() {
           return;
         }
         // 저장 좌표가 없는 뒤쪽 노드(·Output)가 놓은 카드를 따라 튀지 않도록 현재 좌표로 함께 고정 (한 번의 undo 스텝)
-        useStore.getState().mutate((d) => keepPlaced(d, G.setPos(d, id, p)), { fresh: true });
+        // 충돌 보정 결과가 원래 좌표와 같아 React가 transform을 생략하는 경우도 복원한다.
+        writePos(card, start);
+        useStore.getState().mutate((d) => keepPlaced(d, G.setPos(d, id, p), ctl.sizeOf), { fresh: true });
       },
     );
   };
@@ -501,6 +518,29 @@ export function FlowCanvas() {
       <div
         ref={root}
         data-flow-root=""
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(NODE_MIME)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+        }}
+        onDrop={(e) => {
+          const spec = paletteSpec(e.dataTransfer.getData(NODE_MIME));
+          if (!spec) return;
+          e.preventDefault();
+          const point = ctl.vp.toWorld(e.clientX, e.clientY);
+          const id = addNodeAt(spec, { x: point.x - CARD_W.pipe / 2, y: point.y - 22 });
+          setSelected(id);
+          // 충돌을 피해 화면 아래로 이동한 경우 새 카드의 헤더를 보여 준다.
+          requestAnimationFrame(() => {
+            const el = ctl.element(id);
+            if (!el) return;
+            const v = ctl.vp.visible();
+            const pos = readPos(el);
+            if (pos.y > v.y + v.h - 100 / ctl.vp.z) {
+              ctl.vp.centerOn(pos.x + CARD_W.pipe / 2, pos.y + v.h / 4);
+            }
+          });
+        }}
         className={cx('kx-dots absolute inset-0 touch-none select-none overflow-hidden bg-app', panning && '!cursor-grabbing')}
         onPointerDown={onPointerDown}
         onDoubleClick={onDoubleClick}

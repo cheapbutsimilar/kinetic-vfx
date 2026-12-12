@@ -15,17 +15,17 @@ export const CARD_W: Record<VKind, number> = {
 
 /** 측정 전 높이 추정값(자동 배치 기본) */
 export const CARD_H: Record<VKind, number> = {
-  pipe: 860,
-  source: 300,
-  audio: 230,
-  output: 340,
-  branchOut: 300,
+  pipe: 1040,
+  source: 360,
+  audio: 300,
+  output: 420,
+  branchOut: 380,
 };
 
 /** 같은 줄 카드 사이 가로 간격 */
 export const COL_GAP = 96;
 /** 줄(체인) 사이 세로 간격 */
-export const ROW_GAP = 90;
+export const ROW_GAP = 120;
 
 export const ZOOM_MIN = 0.2;
 export const ZOOM_MAX = 2;

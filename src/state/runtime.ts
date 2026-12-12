@@ -1,13 +1,14 @@
 // React 상태와 분리된 60Hz 런타임 값. 엔진 루프가 쓰고, 캔버스/DOM ref 가 rAF 에서 직접 읽는다.
 // 이 객체가 바뀌어도 React 리렌더는 일어나지 않는다.
 
+export const DEFAULT_STILL_SECONDS = 6;
 export const BANDS = 24;
 
 export const runtime = {
   /** 마스터 클럭(초) */
   time: 0,
   /** 재생 구간 길이(초) */
-  duration: 6,
+  duration: DEFAULT_STILL_SECONDS,
   /** 키네틱 루프 위상 0..1 */
   loop: 0,
   bands: new Float32Array(BANDS),

@@ -1,3 +1,4 @@
+import { StillDuration } from './StillDuration';
 import { AudioLines, Maximize, Pause, Play, Plus, Shuffle, Sparkles, Upload } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { onFrame, runtime } from '../state/runtime';
@@ -25,6 +26,7 @@ function Item({
       type="button"
       onClick={onClick}
       disabled={disabled}
+      aria-label={label}
       title={title ?? label}
       aria-pressed={active}
       className={cx(
@@ -34,7 +36,7 @@ function Item({
       )}
     >
       {icon}
-      {label}
+      <span className="@max-[680px]:sr-only">{label}</span>
     </button>
   );
 }
@@ -48,7 +50,7 @@ function Clock() {
       ref.current.textContent = `${fmtTime(runtime.time)} / ${fmtTime(runtime.duration)}`;
     });
   }, []);
-  return <span ref={ref} className="w-[118px] shrink-0 whitespace-nowrap font-mono text-[10.5px] tabular-nums text-fg3" />;
+  return <span ref={ref} className="w-[118px] shrink-0 @max-[490px]:hidden whitespace-nowrap font-mono text-[10.5px] tabular-nums text-fg3" />;
 }
 
 /** 하단 플로팅 액션바 */
@@ -64,7 +66,7 @@ export function ActionBar() {
   return (
     <nav
       aria-label="Primary actions"
-      className="kx-glass absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-xl p-1"
+      className="kx-glass absolute bottom-4 left-1/2 z-30 flex w-max max-w-full -translate-x-1/2 overflow-x-auto [scrollbar-width:none] items-center gap-0.5 rounded-xl p-1"
     >
       <Item icon={<Upload size={14} />} label="Upload" title={t('이미지 · 영상 · 오디오 업로드')} onClick={() => pickFiles(MEDIA_ACCEPT)} />
       <span className="kx-cta shrink-0">
@@ -88,11 +90,12 @@ export function ActionBar() {
         title={playing ? t('일시정지 (Space)') : t('재생 (Space)')}
         aria-label={playing ? 'Pause' : 'Play'}
         onClick={() => ui({ playing: !playing })}
-        className="grid h-9 w-9 place-items-center rounded-lg text-fg2 hover:bg-white/[0.07] hover:text-fg"
+        className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-fg2 hover:bg-white/[0.07] hover:text-fg"
       >
         {playing ? <Pause size={14} /> : <Play size={14} />}
       </button>
       <Clock />
+      <StillDuration />
       <Item
         icon={<AudioLines size={14} />}
         label="Audio / Motion"

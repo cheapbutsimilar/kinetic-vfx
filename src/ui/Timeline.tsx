@@ -1,7 +1,10 @@
 // 하단 Audio / Motion 드로어: 타임라인 + 24밴드 EQ + 매핑.
 // 플레이헤드·EQ·미터는 전부 ref + 엔진 프레임 콜백으로 그린다 → 60Hz 갱신이 React 트리를 건드리지 않는다.
 import { ChevronDown, Music, Pause, Play, X } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { markerAt, putMarker } from '../state/markers';
+import { useLibrary } from '../state/library';
+import { buildLook, LOOKS } from '../state/presets';
 import { engine } from '../engine/engine';
 import { BANDS, onFrame, runtime } from '../state/runtime';
 import { useStore, useT } from '../state/store';
@@ -10,6 +13,133 @@ import { Btn, cx, IconBtn } from './controls';
 import { LfoControls, MappingRows } from './panels';
 
 const HEIGHT = 244;
+
+function Markers() {
+  const t = useT();
+  const markers = useStore((s) => s.doc.markers);
+  const enabled = useStore((s) => s.doc.markersEnabled);
+  const source = useStore((s) => s.source);
+  const seconds = useStore((s) => s.stillSeconds);
+  const duration = source?.kind === 'video' ? source.duration : seconds;
+  const items = useLibrary((s) => s.items);
+  const mine = items.filter((i) => i.kind === 'look');
+  const [choice, setChoice] = useState('');
+  const [time, setTime] = useState('');
+  const { mutate, notify } = useStore.getState();
+  const [active, setActive] = useState<number>();
+  useEffect(() => {
+    if (!enabled || !markers.length) return;
+    let previous: number | undefined = -1;
+    return onFrame(() => {
+      const next = markerAt(markers, runtime.time)?.at;
+      if (previous !== next) {
+        previous = next;
+        setActive(next);
+      }
+    });
+  }, [enabled, markers]);
+
+  function add() {
+    const at = Math.round((time === '' ? runtime.time : Number(time)) * 1000) / 1000;
+    if (at < 0 || at >= duration || !Number.isFinite(at)) return notify(t('타임라인 범위 안의 시간을 입력하세요'));
+    const { doc, lookId } = useStore.getState();
+    const custom = mine.find((i) => i.id === choice);
+    const spec = LOOKS.find((i) => i.id === choice);
+    const label =
+      custom?.name ??
+      spec?.name ??
+      mine.find((i) => i.id === lookId)?.name ??
+      LOOKS.find((i) => i.id === lookId)?.name ??
+      t('기본 그래프');
+    const look = custom?.doc ?? (spec ? buildLook(spec) : doc);
+    mutate((d) => putMarker(d, at, label, look), { fresh: true });
+    setTime('');
+  }
+
+  return (
+    <div className="flex h-10 shrink-0 items-center gap-2 overflow-x-auto border-b border-line px-4 text-[11px]">
+      <span className="kx-label shrink-0">Look Markers</span>
+      <select
+        aria-label={t('마커 룩')}
+        value={choice}
+        onChange={(e) => setChoice(e.target.value)}
+        className="h-6 w-32 shrink-0 rounded border border-line2 bg-s2 px-1"
+      >
+        <option value="">{t('기본 그래프')}</option>
+        {!!mine.length && (
+          <optgroup label="My Looks">
+            {mine.map((i) => (
+              <option key={i.id} value={i.id}>
+                {i.name}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="Looks">
+          {LOOKS.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </optgroup>
+      </select>
+      <input
+        type="number"
+        min="0"
+        step="0.001"
+        max={duration}
+        placeholder={t('현재 위치')}
+        aria-label={t('마커 시간 (초)')}
+        value={time}
+        onChange={(e) => setTime(e.target.value)}
+        onKeyDown={(e) => e.key === 'Enter' && add()}
+        className="h-6 w-[82px] shrink-0 rounded border border-line2 bg-s2 pl-2 font-mono select-text"
+      />
+      <Btn className="shrink-0" onClick={add}>
+        + {t('마커')}
+      </Btn>
+      {!!markers.length && (
+        <button
+          className="shrink-0 rounded border border-line2 px-2 py-1 text-fg2 aria-pressed:text-accent"
+          aria-pressed={enabled}
+          onClick={() => mutate((d) => ({ ...d, markersEnabled: !enabled }), { fresh: true })}
+        >
+          {enabled ? t('마커 켜짐') : t('기본 그래프')}
+        </button>
+      )}
+      {markers.map((m, i) => {
+        const end = Math.min(duration, markers[i + 1]?.at ?? duration);
+        return (
+          <div
+            key={m.at}
+            aria-current={enabled && active === m.at ? 'time' : undefined}
+            className="flex shrink-0 items-center gap-1 rounded bg-s3 px-2 py-1 aria-[current=time]:text-accent"
+          >
+            <button
+              disabled={m.at >= duration}
+              className="max-w-52 truncate hover:text-accent disabled:opacity-50"
+              onClick={() => {
+                engine.seek(m.at);
+                setTime(String(m.at));
+              }}
+            >
+              {m.at}–{end > m.at ? Number(end.toFixed(3)) : '…'}s · {m.name}
+            </button>
+            <button
+              aria-label={t('마커 삭제') + ' ' + m.at}
+              onClick={() => {
+                mutate((d) => ({ ...d, markers: d.markers.filter((x) => x.at !== m.at) }), { fresh: true });
+                setTime('');
+              }}
+            >
+              <X size={12} />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 function fitCanvas(c: HTMLCanvasElement): CanvasRenderingContext2D | null {
   const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -32,8 +162,12 @@ function Track({ open }: { open: boolean }) {
   const head = useRef<HTMLDivElement>(null);
   const t = useT();
   const audio = useStore((s) => s.audio);
+  const markers = useStore((s) => s.doc.markers);
+  const enabled = useStore((s) => s.doc.markersEnabled);
+  const duration = useStore((s) => s.source?.duration || s.stillSeconds);
   const steps = useStore((s) => s.doc.reactive.steps);
   const loopSec = useStore((s) => s.doc.reactive.loopSec);
+  const still = useStore((s) => (s.source?.kind === 'image' ? s.stillSeconds : null));
   const sourceId = useStore((s) => s.source?.id ?? 0);
 
   // 정적 배경(파형/그리드)은 입력이 바뀔 때만 다시 그린다
@@ -48,19 +182,19 @@ function Track({ open }: { open: boolean }) {
       const h = c.clientHeight;
       ctx.clearRect(0, 0, w, h);
       const peaks = engine.audio.peaks;
-      const dur = engine.audio.buffer?.duration ?? (engine.video?.duration || loopSec);
+      const dur = still ?? (engine.video?.duration || audio?.duration || loopSec);
       if (peaks) {
         ctx.fillStyle = 'rgba(244,244,245,0.5)';
         const n = peaks.length;
         for (let x = 0; x < w; x += 2) {
-          const v = peaks[Math.min(n - 1, Math.floor((x / w) * n))];
+          const v = peaks[Math.min(n - 1, Math.floor(((((x / w) * dur) / (audio?.duration || dur)) % 1) * n))];
           const bh = Math.max(1, v * (h - 8));
           ctx.fillRect(x, (h - bh) / 2, 1, bh);
         }
       } else {
-        const loops = Math.max(1, dur / loopSec);
-        const total = Math.min(512, Math.round(loops * steps));
-        for (let i = 0; i <= total; i++) {
+        const total = (dur / loopSec) * steps;
+        const stride = Math.max(1, Math.ceil(total / 512));
+        for (let i = 0; i <= total; i += stride) {
           const x = Math.round((i / total) * (w - 1)) + 0.5;
           const major = i % steps === 0;
           ctx.strokeStyle = major ? 'rgba(244,244,245,0.35)' : 'rgba(244,244,245,0.1)';
@@ -75,7 +209,7 @@ function Track({ open }: { open: boolean }) {
     const ro = new ResizeObserver(draw);
     if (canvas.current) ro.observe(canvas.current);
     return () => ro.disconnect();
-  }, [open, audio, steps, loopSec, sourceId]);
+  }, [open, audio, steps, loopSec, sourceId, still]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,6 +250,18 @@ function Track({ open }: { open: boolean }) {
       aria-valuenow={0}
     >
       <canvas ref={canvas} className="absolute inset-0 h-full w-full" />
+      {enabled &&
+        markers
+          .filter((m) => m.at < duration)
+          .map((m) => (
+            <div
+              key={m.at}
+              className="pointer-events-none absolute inset-y-0 border-l border-accent/70"
+              style={{ left: (100 * m.at) / duration + '%' }}
+            >
+              <span className="block max-w-28 truncate bg-app/80 px-1 text-[10px] text-accent">{m.name}</span>
+            </div>
+          ))}
       <div ref={head} className="pointer-events-none absolute inset-y-0 left-0 w-px bg-accent will-change-transform">
         <i className="absolute -left-[3px] top-0 block h-[7px] w-[7px] bg-accent" />
       </div>
@@ -231,12 +377,14 @@ export function Timeline() {
     <section
       aria-label="Audio / Motion"
       aria-hidden={!open}
+      inert={!open}
       className="shrink-0 overflow-hidden border-line bg-s1 transition-[height] duration-[240ms] ease-[var(--ease-out-expo)]"
-      style={{ height: open ? HEIGHT : 0, borderTopWidth: open ? 1 : 0 }}
+      style={{ height: open ? HEIGHT + 41 : 0, borderTopWidth: open ? 1 : 0 }}
     >
-      <div className="flex" style={{ height: HEIGHT }}>
+      {open && <Markers />}
+      <div className="@container flex overflow-x-auto" style={{ height: HEIGHT }}>
         {/* 트랜스포트 + 리듬 */}
-        <div className="flex w-[248px] shrink-0 flex-col gap-3 border-r border-line p-4">
+        <div className="flex w-[210px] shrink-0 @max-[550px]:order-2 flex-col gap-3 border-r border-line p-4">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -252,15 +400,25 @@ export function Timeline() {
         </div>
 
         {/* 타임라인 + EQ */}
-        <div className="flex min-w-0 flex-1 flex-col gap-2.5 p-4">
+        <div className="flex min-w-[310px] flex-1 flex-col gap-2.5 p-4">
           <div className="flex h-5 items-center justify-between">
-            <SourceBadge />
+            <span className="@max-[860px]:hidden">
+              <SourceBadge />
+            </span>
+            <button aria-label={t('패널 닫기')} className="@min-[760px]:hidden" onClick={() => ui({ timelineOpen: false })}>
+              <ChevronDown size={16} />
+            </button>
             <div className="flex items-center gap-2">
               {audio ? (
                 <span className="flex items-center gap-1.5 text-[11.5px] text-fg2">
                   <Music size={12} />
                   <span className="max-w-[220px] truncate">{audio.name}</span>
-                  <button type="button" aria-label={t('오디오 제거')} className="text-fg3 hover:text-fg" onClick={() => engine.clearAudio()}>
+                  <button
+                    type="button"
+                    aria-label={t('오디오 제거')}
+                    className="text-fg3 hover:text-fg"
+                    onClick={() => engine.clearAudio()}
+                  >
                     <X size={12} />
                   </button>
                 </span>
@@ -276,7 +434,7 @@ export function Timeline() {
         </div>
 
         {/* 매핑 */}
-        <div className={cx('kx-scroll w-[264px] shrink-0 border-l border-line p-4')}>
+        <div className={cx('kx-scroll w-[240px] shrink-0 @max-[550px]:order-3 border-l border-line p-4')}>
           <div className="mb-3 flex items-center justify-between">
             <span className="kx-label">Reactive Mapping</span>
             <IconBtn title={t('패널 닫기')} onClick={() => ui({ timelineOpen: false })} className="-mr-1.5 -mt-1 h-6 w-6">

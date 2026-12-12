@@ -6,14 +6,13 @@ import { SHADER_DEFS } from '../../state/shaderDefs';
 import { useStore, useT } from '../../state/store';
 import type { PipeNode } from '../../state/types';
 import { cx, Switch } from '../controls';
+import { Badge, category } from './Category';
 import { HudPanel, NODE_LABEL, StretchPanel, TypoPanel } from '../panels';
 import { MiniPreview } from './MiniPreview';
 import { ModSection } from './ModSection';
 import { NodeFrame } from './NodeFrame';
 import { ImagePort, SignalPort } from './Ports';
 import { ShaderOptions } from './ShaderOptions';
-
-const KIND_TAG: Record<PipeNode['type'], string> = { stretch: 'GRID', typo: 'TYPE', hud: 'TRACK', shader: 'FX' };
 
 const nodeTitle = (n: PipeNode): string => (n.type === 'shader' && n.shader ? SHADER_DEFS[n.shader.kind].label : NODE_LABEL[n.type]);
 
@@ -37,6 +36,7 @@ export const PipeCard = memo(function PipeCard({
   loose: boolean;
 }) {
   // Flow 에 들어오면 모든 노드의 Options 가 펼쳐진 상태로 시작한다(노드별로 접을 수 있음)
+  const [before, setBefore] = useState(false);
   const [open, setOpen] = useState(true);
   const setNode = useStore((s) => s.setNode);
   const t = useT();
@@ -49,7 +49,7 @@ export const PipeCard = memo(function PipeCard({
       y={y}
       selected={selected}
       dim={!node.enabled}
-      tag={KIND_TAG[node.type]}
+      tag={<Badge name={category({ type: node.type, kind: node.shader?.kind })} />}
       title={title}
       chip={chip}
       chipColor={chipColor}
@@ -68,7 +68,12 @@ export const PipeCard = memo(function PipeCard({
       }
     >
       <div className="relative cursor-grab active:cursor-grabbing">
-        <MiniPreview k={node.id} dim={!node.enabled || loose} />
+        <MiniPreview k={before ? `before:${node.id}` : node.id} />
+        <button type="button" aria-pressed={before} title={t('이 노드 적용 전후 비교')}
+          onClick={() => setBefore(!before)}
+          className={cx('absolute bottom-2 right-2 rounded-md px-2 py-1 font-mono text-[10px]', before ? 'bg-accent text-app' : 'bg-black/75 text-white hover:bg-black')}>
+          {before ? t('적용 전') : t('적용 후')}
+        </button>
         <span className="pointer-events-none absolute left-2 top-1.5 font-mono text-[9px] tracking-wide text-white/60 [text-shadow:0_1px_2px_#000]">
           {loose ? 'NOT CONNECTED' : node.enabled ? 'LIVE' : 'BYPASS'}
         </span>

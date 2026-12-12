@@ -2,11 +2,11 @@
 
 브라우저에서 바로 도는 키네틱 비주얼 이펙트 스튜디오입니다. 이미지나 영상을 올리면 그리드 스트레치, 스위스 타이포, CV 트래킹 HUD, 시그니처 셰이더를 레이어로 쌓고, 오디오에 반응시키고, PNG / JPG / SVG / 60fps MP4로 내보낼 수 있습니다.
 
-서버가 없습니다. 모든 처리는 클라이언트(WebGL2, Web Audio, WebCodecs)에서 이루어지며 올린 파일은 기기를 떠나지 않습니다.
+렌더링은 브라우저에서 WebGL2, Web Audio, WebCodecs로 처리됩니다. 로그인 없이 전체 편집기와 로컬 라이브러리를 사용할 수 있습니다. Supabase를 설정하고 로그인하면 새 룩과 업로드한 미디어가 계정에 동기화됩니다.
 
 ## 시작하기
 
-Node 20 이상이 필요합니다.
+Node 22 이상을 권장합니다.
 
 ```bash
 npm install
@@ -24,11 +24,31 @@ npm run dev        # http://localhost:5183
 
 - **Grid Stretch & Swiss Typo** — Sobel 엣지와 명암/알파 분산 기반 쿼드트리로 화면을 나누고 셀 단위로 픽셀을 늘립니다. 시드 잠금, 셀 클릭(원본 고정 / 방향 반전 / 추가 분할), 와이어프레임·인덱스·단어 자동 배치(한/영/일 커스텀 단어장), 하이라이트 바.
 - **Signature Looks** — Inspire(I)가 시그니처 룩과 어울리는 샘플을 함께 골라 바로 보여 줍니다(Luminous ASCII · LEGO Brick · Disco Sparkle · Pixel Mosaic · Crosshatch Print · Diagonal Print).
-- **Tracking HUD** — 밝기 / 모션 / 엣지 임계값으로 블롭을 검출하고 EMA 스무딩과 지속 ID로 추적합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개 연결선, 블룸.
+- **Tracking HUD** — 배경과의 명암 차이로 피사체를 추정하고, 움직임 에너지와 Shi–Tomasi 코너를 추적합니다. 밝기와 엣지 모드도 사용할 수 있습니다. EMA와 히스테리시스로 위치와 ID를 안정화합니다. 사각·L-프레임·크로스헤어·타원·레티클 스타일, 직선·곡선·번개·직각·45° 모따기 연결선, 블룸.
 - **셰이더 24종** — 코어 8종(Rim Light, Shadow + Reflection, Color Threshold, Dual Bitmap, Liquid Chrome, Thermal Heat Trace, Acid Negative, Night Vision & CRT 98)에 더해 ASCII·하프톤·디더·픽셀소트·데이터모시·유리 굴절·색수차·블룸·블렌드·글리치·듀오톤·만화경·스케치, 그리고 **Pixel Art / Mosaic · LEGO · Disco** 머티리얼까지.
 - **오디오 / 모션** — MP3·WAV 또는 영상 자체 오디오의 FFT(24밴드)를 글로우·스트레치·HUD 펄스에 매핑합니다. 오디오가 없으면 사인/스텝 LFO로 4~8초 루프를 만듭니다.
 - **Flow 뷰** — Source → 레이어 → Output 노드 그래프에서 레이어 순서를 바꿉니다.
 - **내보내기** — PNG 1×/2×/4×, JPG, 편집 가능한 SVG(그리드선 + 타이포 + 슬라이스), 60fps MP4(오디오 포함).
+
+### 룩과 타임라인
+
+- Output → Canvas에서 Adaptive Auto-Balance를 전환합니다. 소스를 열 때 축소 프레임의 알파 가중 휘도 분포를 계산합니다. 영상은 프레임마다 밝기가 흔들리지 않도록 같은 프로필을 사용합니다.
+- Audio / Motion(`A`) → Look Markers에서 기본 그래프, 내장 룩 또는 My Looks를 선택합니다. 초 단위 시각을 입력하거나 비워 두고 현재 위치에서 `+ Marker`를 누릅니다. 예를 들어 0초에 Tracker Mono, 2초에 Duo Pop을 추가하면 2초부터 Duo Pop으로 즉시 전환됩니다. MP4도 같은 경계를 사용합니다.
+- 첫 마커 전에는 기본 그래프가 적용됩니다. 마커는 추가 당시 그래프를 복사하며 내부 마커는 제외합니다. 구간을 누르면 해당 위치로 이동하고 같은 시각에 다시 추가하면 교체됩니다. ×로 지우거나 Markers on을 눌러 마커를 잠시 끄고 기본 그래프를 편집할 수 있습니다. 길이 밖의 마커는 보존됩니다.
+- Looks → My Looks에서 이름을 입력해 저장합니다. 미리보기, 정지 이미지 길이, 노드와 분기, 배치, 와이어, 펜, 설정과 마커가 포함됩니다. 저장한 룩을 적용하거나 덮어쓰고, 복제, 이름 변경, 삭제, JSON 내보내기와 가져오기를 할 수 있습니다. JSON에는 원본 미디어가 포함되지 않습니다.
+- 상단 파일 아이콘(Media Library)에서 업로드한 이미지, 영상, 오디오를 다시 열거나 이름을 바꾸고 삭제합니다. 게스트 라이브러리는 브라우저의 IndexedDB에 저장되며 작업 중인 그래프는 localStorage에 자동 저장됩니다. 사이트 데이터를 지우면 로컬 사본도 지워집니다.
+
+### 선택 사항 — Supabase 설정
+
+1. Supabase 프로젝트의 SQL Editor에서 [supabase/schema.sql](supabase/schema.sql)을 실행합니다. `fract_library` 테이블과 비공개 `fract-media` 버킷을 만들고 사용자별 행 및 폴더 접근 정책을 적용합니다.
+2. `.env.example`을 `.env.local`로 복사한 뒤 프로젝트 URL과 브라우저용 anon 또는 publishable 키를 입력하고 개발 서버를 다시 시작합니다. service_role 또는 secret 키를 넣지 마세요. GitHub Pages 빌드는 저장소 Actions 변수에 같은 이름으로 지정합니다.
+3. Authentication → URL Configuration에서 Site URL과 Redirect URLs에 실제 스튜디오 주소를 경로와 끝 슬래시까지 등록합니다. 개발 기본 주소는 `http://localhost:5183/`입니다. Pages 배포 시 저장소 하위 경로를 포함하세요.
+4. Authentication → Providers에서 Email 및 사용할 Google, GitHub, X(OAuth 2.0, provider ID `x`), Apple, Facebook을 활성화합니다. 각 공급자 콘솔에 Supabase가 표시하는 콜백 URL(`https://<project-ref>.supabase.co/auth/v1/callback`)을 등록하고 발급한 클라이언트 정보를 Supabase에 입력합니다. 이메일 확인 및 Magic Link는 기본 확인 링크 템플릿을 사용하고, PKCE를 시작한 브라우저에서 링크를 엽니다. 운영 전에는 발송 메일 서버와 파일 크기 제한을 확인하세요.
+5. 로그인한 뒤 Account에서 동기화 상태를 확인합니다. 계정별 로컬 캐시와 게스트 라이브러리는 분리됩니다. 게스트 파일은 Account에서 복사를 선택해야 올라갑니다. 오프라인 편집은 로컬에 남고 연결 복구, 창 포커스 또는 Sync now에서 다시 동기화됩니다. 같은 항목은 최신 수정 시각을 우선하며 삭제 표식을 유지합니다. 다른 기기의 미디어 원본은 처음 열 때 내려받습니다. 로그아웃해도 현재 작업 캔버스와 자동 저장본은 유지됩니다.
+
+### 회귀 검사
+
+`npm run test:studio`는 헤드리스 Chromium에서 게스트 편집, 라이브러리, 그래프 복원, 추적과 MP4 전환 프레임을 확인합니다. Chromium 경로는 `CHROMIUM_PATH`로 지정할 수 있습니다. 시스템 Chromium이 없으면 `npx playwright install chromium`으로 준비하세요.
 
 ### 단축키
 
@@ -41,6 +61,8 @@ npm run dev        # http://localhost:5183
 | `B` | 전체 효과 ON / OFF (원본 보기) |
 | `1` / `2` | Studio / Flow |
 | `Ctrl+Z` / `Ctrl+Shift+Z` | Undo / Redo |
+
+`npm run test:sync`는 두 브라우저 세션에서 Supabase SDK를 실행하고 Auth, Postgres REST, Storage 응답을 모의 처리합니다. 운영 프로젝트의 공급자 로그인과 RLS 정책은 별도로 확인해야 합니다.
 
 ## 브라우저 지원
 

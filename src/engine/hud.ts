@@ -86,6 +86,7 @@ export function hudLabels(
   fs: number,
   p: Pick<HudParams, 'showId' | 'showCoords' | 'showConf'>,
   widths: { id: number; coords: number; conf: number },
+  reserve = labelSpace(),
 ): HudLabelLayout {
   const s = H / 1080;
   const pad = 3 * s;
@@ -115,7 +116,20 @@ export function hudLabels(
         : { x: fitX(widths.conf, g.x0), y: by + gap };
     }
   }
+  if (out.id && !reserve(out.id.x, out.id.y, out.id.w, out.id.h)) delete out.id;
+  if (out.coords && !reserve(out.coords.x, out.coords.y - fs, widths.coords, fs)) delete out.coords;
+  if (out.conf && !reserve(out.conf.x, out.conf.y - fs, widths.conf, fs)) delete out.conf;
   return out;
+}
+
+// 작은 미리보기에서는 밀집된 트랙의 좌표·신뢰도가 서로 덮이지 않도록 먼저 그린 라벨을 우선한다.
+function labelSpace() {
+  const taken: { x: number; y: number; w: number; h: number }[] = [];
+  return (x: number, y: number, w: number, h: number) => {
+    if (taken.some(r => r.x < x + w && x < r.x + r.w && r.y < y + h && y < r.y + r.h)) return false;
+    taken.push({ x, y, w, h });
+    return true;
+  };
 }
 
 const idText = (t: Track): string => `ID 0x${t.hex}`;
@@ -128,7 +142,7 @@ function linkChain(tracks: Track[], geoms: Map<Track, HudGeom>): { t: Track; g: 
 }
 
 function linkPath(
-  ctx: Ctx2D,
+  width: number,
   kind: HudParams['link'],
   ax: number,
   ay: number,
@@ -137,17 +151,27 @@ function linkPath(
   seed: number,
   time: number,
   pulse: number,
-): void {
+): string {
+  if (kind === 'elbow' || kind === 'chamfer') {
+    const offset = (Math.round(width) % 2) / 2;
+    const snap = (v: number) => Math.round(v - offset) + offset;
+    const x = snap(ax), y = snap(ay), u = snap(bx), v = snap(by);
+    const mid = snap((x + u) / 2);
+    const sign = Math.sign(v - y);
+    const tick = Math.max(3, Math.round(width * 3));
+    const cut = kind === 'elbow' ? 0 : Math.min(tick * 2, mid - x, u - mid, Math.floor(Math.abs(y - v) / 2));
+    return `M${x} ${y} H${mid - cut} L${mid} ${y + sign * cut} V${v - sign * cut} L${mid + cut} ${v} H${u}`
+      + ` M${x} ${y - tick}v${tick * 2} M${u} ${v - tick}v${tick * 2}`;
+  }
   const dx = bx - ax;
   const dy = by - ay;
   const len = Math.hypot(dx, dy) || 1;
   const nx = -dy / len;
   const ny = dx / len;
-  ctx.beginPath();
-  ctx.moveTo(ax, ay);
+  let path = `M${ax} ${ay}`;
   if (kind === 'curve') {
     const bend = len * 0.22 * (seed % 2 === 0 ? 1 : -1);
-    ctx.quadraticCurveTo((ax + bx) / 2 + nx * bend, (ay + by) / 2 + ny * bend, bx, by);
+    return path + ` Q${(ax + bx) / 2 + nx * bend} ${(ay + by) / 2 + ny * bend} ${bx} ${by}`;
   } else if (kind === 'bolt') {
     const segs = Math.max(5, Math.min(18, Math.round(len / 26)));
     const tick = Math.floor(time * 14);
@@ -156,13 +180,10 @@ function linkPath(
       const f = i / segs;
       const env = Math.sin(f * Math.PI);
       const off = (hash(seed * 31.7 + i * 7.3 + tick * 3.1) - 0.5) * 2 * amp * env;
-      ctx.lineTo(ax + dx * f + nx * off, ay + dy * f + ny * off);
+      path += ` L${ax + dx * f + nx * off} ${ay + dy * f + ny * off}`;
     }
-    ctx.lineTo(bx, by);
-  } else {
-    ctx.lineTo(bx, by);
   }
-  ctx.stroke();
+  return path + ` L${bx} ${by}`;
 }
 
 export function drawHud(
@@ -178,7 +199,7 @@ export function drawHud(
   if (!tracks.length) return;
   const s = H / 1080;
   const lw = Math.max(1, p.lineWidth * s * (1 + pulse * 0.7));
-  const fs = Math.max(8, 11 * s * p.textScale);
+  const fs = Math.max(Math.min(8, H / 36), 11 * s * p.textScale);
   ctx.lineJoin = 'miter';
   ctx.lineCap = 'butt';
   ctx.strokeStyle = p.color;
@@ -186,6 +207,7 @@ export function drawHud(
   ctx.font = `500 ${fs.toFixed(2)}px ${FONT_MONO}`;
   ctx.textBaseline = 'alphabetic';
 
+  const reserve = labelSpace();
   const geoms = new Map<Track, HudGeom>();
   for (const t of tracks) geoms.set(t, hudGeom(t, W, H, p.shape, pulse, lw));
 
@@ -194,7 +216,7 @@ export function drawHud(
     const chain = linkChain(tracks, geoms);
     ctx.save();
     ctx.globalAlpha = 0.75;
-    ctx.lineWidth = Math.max(1, lw * 0.7);
+    ctx.lineWidth = Math.max(1, Math.round(lw * 0.7));
     for (let i = 0; i < chain.length - 1; i++) {
       const a = chain[i];
       const b = chain[i + 1];
@@ -202,7 +224,7 @@ export function drawHud(
       const ay = a.g.cy;
       const bx = b.g.cx;
       const by = b.g.cy;
-      linkPath(ctx, p.link, ax, ay, bx, by, a.t.id * 13 + b.t.id, time, pulse);
+      ctx.stroke(new Path2D(linkPath(ctx.lineWidth, p.link, ax, ay, bx, by, a.t.id * 13 + b.t.id, time, pulse)));
       const r = 2.5 * s + lw;
       ctx.fillRect(ax - r, ay - r, r * 2, r * 2);
       if (i === chain.length - 2) ctx.fillRect(bx - r, by - r, r * 2, r * 2);
@@ -264,7 +286,7 @@ export function drawHud(
       ctx.stroke();
       ctx.save();
       ctx.globalAlpha *= 0.6;
-      ctx.lineWidth = Math.max(1, lw * 0.7);
+      ctx.lineWidth = Math.max(1, Math.round(lw * 0.7));
       ctx.setLineDash([6 * s, 8 * s]);
       ctx.lineDashOffset = -time * 28 * s;
       ctx.beginPath();
@@ -290,7 +312,7 @@ export function drawHud(
       id: p.showId ? ctx.measureText(idText(t)).width : 0,
       coords: p.showCoords ? ctx.measureText(coordsText(g)).width : 0,
       conf: p.showConf ? ctx.measureText(confText(t)).width : 0,
-    });
+    }, reserve);
     if (lay.id) {
       ctx.fillStyle = p.color;
       ctx.fillRect(lay.id.x, lay.id.y, lay.id.w, lay.id.h);
@@ -310,9 +332,10 @@ export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): s
   if (!tracks.length) return '';
   const s = H / 1080;
   const lw = Math.max(1, p.lineWidth * s);
-  const fs = Math.max(8, 11 * s * p.textScale);
+  const fs = Math.max(Math.min(8, H / 36), 11 * s * p.textScale);
   const textW = (str: string): number => str.length * fs * MONO_ADVANCE;
   const esc = (v: string): string => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const reserve = labelSpace();
   const geoms = new Map<Track, HudGeom>();
   for (const t of tracks) geoms.set(t, hudGeom(t, W, H, p.shape, 0, lw));
   let out = `  <g id="hud" fill="none" stroke="${esc(p.color)}" stroke-width="${n2(lw)}" font-family="${FONT_MONO.replace(/"/g, "'")}" font-size="${n2(fs)}">\n`;
@@ -321,7 +344,9 @@ export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): s
     for (let i = 0; i < chain.length - 1; i++) {
       const a = chain[i].g;
       const b = chain[i + 1].g;
-      out += `    <line x1="${n2(a.cx)}" y1="${n2(a.cy)}" x2="${n2(b.cx)}" y2="${n2(b.cy)}" stroke-opacity="0.75"/>\n`;
+      const width = Math.max(1, Math.round(lw * 0.7));
+      const path = linkPath(width, p.link, a.cx, a.cy, b.cx, b.cy, chain[i].t.id * 13 + chain[i+1].t.id, 0, 0);
+      out += `    <path d="${path}" stroke-width="${width}" stroke-opacity="0.75"/>\n`;
     }
   }
   for (const t of tracks) {
@@ -338,7 +363,7 @@ export function hudToSvg(W: number, H: number, tracks: Track[], p: HudParams): s
       id: textW(idText(t)),
       coords: textW(coordsText(g)),
       conf: textW(confText(t)),
-    });
+    }, reserve);
     if (lay.id) {
       out += `    <rect x="${n2(lay.id.x)}" y="${n2(lay.id.y)}" width="${n2(lay.id.w)}" height="${n2(lay.id.h)}" fill="${esc(p.color)}" stroke="none"/>\n`;
       out += `    <text x="${n2(lay.id.textX)}" y="${n2(lay.id.textY)}" fill="#050505" stroke="none">${idText(t)}</text>\n`;

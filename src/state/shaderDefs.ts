@@ -1,5 +1,5 @@
 import { EXT_FX, EXT_ORDER } from '../fx';
-import { col, f, sel, type ShaderDef } from '../fx/params';
+import { DEFAULT_MIX, col, f, sel, type ShaderDef } from '../fx/params';
 import type { CoreShaderKind, ShaderKind, ShaderState } from './types';
 
 export type { CDef, FxCat, PDef, ShaderDef } from '../fx/params';
@@ -163,7 +163,7 @@ export function defaultShader(kind: ShaderKind, over?: Partial<ShaderState>): Sh
   for (const d of def.colors) c[d.key] = d.def;
   return {
     kind,
-    mix: over?.mix ?? 1,
+    mix: over?.mix ?? DEFAULT_MIX[def.cat],
     p: { ...p, ...(over?.p ?? {}) },
     c: { ...c, ...(over?.c ?? {}) },
   };

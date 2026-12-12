@@ -57,6 +57,7 @@ export async function generateThumbs(): Promise<void> {
     hasAlpha: an.hasAlpha,
     bgLuma: an.bgLuma,
     fgLuma: an.fgLuma,
+    balance: an.balance,
     loLuma: an.loLuma,
     hiLuma: an.hiLuma,
   });
