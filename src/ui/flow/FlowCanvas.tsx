@@ -27,7 +27,7 @@ import { canvasMenu, nodeMenu, paramMenu, type MenuEnv } from './menus';
 import { Minimap } from './Minimap';
 import { addNodeAt, autoArrange, chainOf, connectImage, newBranchAt, type AddTarget } from './ops';
 import { QuickAdd } from './QuickAdd';
-import { PREVIEW_MODES, Toolbar } from './Toolbar';
+import { DEFAULT_PREVIEW_MODE, PREVIEW_MODES, Toolbar } from './Toolbar';
 import { Wires } from './Wires';
 
 interface MenuState {
@@ -55,7 +55,7 @@ let menuSeq = 0;
 export function FlowCanvas() {
   const [ctl] = useState(() => new FlowController());
   const doc = useStore((s) => s.doc);
-  const [modeIndex, setModeIndex] = useState(0);
+  const [modeIndex, setModeIndex] = useState(() => PREVIEW_MODES.indexOf(DEFAULT_PREVIEW_MODE));
   const mode = PREVIEW_MODES[modeIndex];
   const cycle = useCallback(() => setModeIndex((i) => (i + 1) % PREVIEW_MODES.length), []);
   const [opacity, setOpacity] = useState(0.4);
@@ -94,11 +94,16 @@ export function FlowCanvas() {
   const arrange = autoArrange;
 
   // 카드 크기가 확정되고 ResizeObserver가 새 행 높이를 적용한 다음 화면에 맞춘다.
+  // Fit 은 모드 전환과 첫 진입(자동 배치 좌표 문서)에만 — Auto Arrange(R)·룩 전환은 노드 좌표만 다시
+  // 계산하고 사용자가 잡아 둔 줌/패닝 뷰포트는 그대로 둔다. 화면 맞춤은 F 키·툴바 Fit 이 담당한다.
   const previousMode = useRef(mode);
+  const initialFit = useRef(true);
   useLayoutEffect(() => {
     const changed = previousMode.current !== mode;
     previousMode.current = mode;
-    if (!changed && Object.keys(doc.layout).length) return;
+    const entering = !Object.keys(doc.layout).length && initialFit.current;
+    initialFit.current = false;
+    if (!changed && !entering) return;
     const update = () => {
       // 좁은 분할창에서는 선택한 카드부터 편집 가능한 크기로 보여 준다. F로 전체 보기.
       if (changed && mode === 'Split View') {
